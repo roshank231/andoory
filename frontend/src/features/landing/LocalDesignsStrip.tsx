@@ -30,22 +30,24 @@ function LocalCard({ design, onDelete, onActions }: { design: LocalDesignSummary
     if (ignoreClick.current) return
     ignoreClick.current = true
     if (fromHold) {
-      // The modal can appear under the held finger. Consume its release click before any action receives it.
+      // WebView may send mouse events on touch release, after the dialog has appeared under the finger.
+      const releaseEvents = ['mousedown', 'mouseup', 'click'] as const
       const clear = (): void => {
-        document.removeEventListener('click', swallow, true)
+        releaseEvents.forEach((type) => document.removeEventListener(type, swallow, true))
         document.removeEventListener('pointerdown', clear, true)
+        document.removeEventListener('keydown', clear, true)
         releaseGuard.current = null
       }
       const swallow = (event: MouseEvent): void => {
-        if (event.detail === 0) return
         event.preventDefault()
         event.stopImmediatePropagation()
-        clear()
+        if (event.type === 'click') clear()
       }
       releaseGuard.current?.()
       releaseGuard.current = clear
-      document.addEventListener('click', swallow, true)
+      releaseEvents.forEach((type) => document.addEventListener(type, swallow, true))
       document.addEventListener('pointerdown', clear, true)
+      document.addEventListener('keydown', clear, true)
     }
     touchFeedback(true)
     onActions(design)

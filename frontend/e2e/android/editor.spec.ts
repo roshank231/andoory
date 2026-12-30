@@ -101,9 +101,12 @@ test('long-presses a local design to rename, duplicate, pin, and confirm deletio
     await card(title).scrollIntoViewIfNeeded()
     const box = (await card(title).boundingBox())!
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] })
-    await expect(page.getByRole('dialog', { name: title, exact: true })).toBeVisible()
+    const dialog = page.getByRole('dialog', { name: title, exact: true })
+    await expect(dialog).toBeVisible()
+    await dialog.locator('..').dispatchEvent('mousedown', { bubbles: true })
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    return page.getByRole('dialog', { name: title, exact: true })
+    await expect(dialog).toBeVisible()
+    return dialog
   }
   await (await openActions('Untitled design')).getByRole('button', { name: 'Rename', exact: true }).tap()
   await page.getByRole('textbox', { name: 'Design name' }).fill('Weekend poster')
