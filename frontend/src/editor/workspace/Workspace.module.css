@@ -22,6 +22,7 @@
 :global([data-android]) .scroller {
   /* Pointer events drive pinch zoom in the workspace. Native scrolling can cancel those events mid-gesture. */
   touch-action: none;
+  overflow-anchor: none;
 }
 
 .withRulers {

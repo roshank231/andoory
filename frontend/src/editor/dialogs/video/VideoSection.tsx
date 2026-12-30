@@ -8,6 +8,7 @@ import { type Capabilities, type FormatSupport, detectCapabilities } from '../..
 import { GIF_WARN_BYTES, estimateOutput, formatBytes, formatLength } from '../../engine/export/video/estimate'
 import { downloadFiles } from '../../engine/export/exporter'
 import { frameSize } from '../../engine/export/video/geometry'
+import type { GifAssets } from '../../engine/export/video/gifSource'
 import { FORMAT_RULES, type VideoFormat, type VideoOptions, withFormat } from '../../engine/export/video/options'
 import { compileTimeline } from '../../engine/export/video/timeline'
 import { getPageSize } from '../../engine/pageSizes'
@@ -24,6 +25,7 @@ export interface VideoSectionProps {
   format: VideoFormat
   /** The pages the dialog's page choice selects, in document order. */
   pages: { page: DocPage; index: number }[]
+  gifs?: GifAssets
   /** The page range the person typed cannot be read. */
   rangeInvalid: boolean
   /** Where the buttons go: the dialog's footer. */
@@ -53,7 +55,7 @@ function engineNotes(format: VideoFormat, support: FormatSupport | null, caps: C
  * will be (length, size, how this browser makes it), then progress, and a preview of the result with Download. The
  * dialog's footer buttons are drawn into `footer`, so they belong to the state this component holds.
  */
-export function VideoSection({ format, pages, rangeInvalid, footer, onLockChange }: VideoSectionProps) {
+export function VideoSection({ format, pages, gifs, rangeInvalid, footer, onLockChange }: VideoSectionProps) {
   const editor = useEditor()
   const doc = useEditorState((s) => s.doc)
   const { state, start, cancel, reset } = useVideoJob(editor)
@@ -101,7 +103,7 @@ export function VideoSection({ format, pages, rangeInvalid, footer, onLockChange
   }
 
   const sized = useMemo(() => pages.map((ref) => ({ ...ref, size: getPageSize(doc, ref.page.id) })), [pages, doc])
-  const timeline = useMemo(() => compileTimeline(sized, { pageSeconds: options.pageSeconds }), [sized, options.pageSeconds])
+  const timeline = useMemo(() => compileTimeline(sized, { pageSeconds: options.pageSeconds, gifs }), [sized, options.pageSeconds, gifs])
   const first = sized[0]?.size ?? getPageSize(doc, editor.state.activePageId)
   const frame = frameSize(first, options.resolution, format)
   const hasSound = useMemo(() => readTracks(doc).some(isAudible), [doc])
@@ -117,7 +119,7 @@ export function VideoSection({ format, pages, rangeInvalid, footer, onLockChange
 
   const make = (): void => {
     saveVideoSettings(editor.designId, options)
-    void start({ pages, options })
+    void start({ pages, options, gifs })
   }
 
   const download = async (): Promise<void> => {

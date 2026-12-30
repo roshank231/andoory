@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 interface TestObject {
   left: number
@@ -73,7 +74,7 @@ test('animates an uploaded GIF and keeps the original file when reopening', asyn
   await checkFrames()
 })
 
-test('drags an unselected shape, pans from both surfaces, then pinches without moving the shape', async ({ page, context }) => {
+test('pans over an unselected shape, drags after a tap, and pinches without moving the shape', async ({ page, context }) => {
   await openSquare(page)
   await page.getByTestId('ed-add-entry-shapes').tap()
   await page.getByTestId('shape-rect').tap()
@@ -106,6 +107,13 @@ test('drags an unselected shape, pans from both surfaces, then pinches without m
 
   const initial = await geometry()
   let center = await shapeCenter()
+  const initialBoard = (await artboard.boundingBox())!
+  await drag(center.x, center.y, 15, 17)
+  await expect.poll(async () => (await artboard.boundingBox())!.x).toBeGreaterThan(initialBoard.x + 10)
+  expect(await geometry()).toEqual(initial)
+  center = await shapeCenter()
+  await touch('touchStart', [{ ...center, id: 1 }])
+  await touch('touchEnd', [])
   await drag(center.x, center.y, 25, 20)
   await expect.poll(async () => (await geometry()).left).toBeGreaterThan(initial.left + 18)
   const moved = await geometry()
@@ -129,4 +137,44 @@ test('drags an unselected shape, pans from both surfaces, then pinches without m
   const after = await geometry()
   expect(after.left).toBeCloseTo(moved.left, 4)
   expect(after.top).toBeCloseTo(moved.top, 4)
+})
+
+test('the highlighted quick export downloads an animated GIF at the design size', async ({ page }) => {
+  await page.goto('/create?w=192&h=192')
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await page.getByTestId('ed-add-entry-image').tap()
+  const chosen = page.waitForEvent('filechooser')
+  await page.getByTestId('upload-zone').tap()
+  await (await chosen).setFiles({ name: 'color-loop.gif', mimeType: 'image/gif', buffer: gif })
+  await page.getByRole('button', { name: 'color-loop.gif' }).tap()
+  await page.getByTestId('ed-share').tap()
+  const quick = page.getByRole('menuitem', { name: /Quick export/ })
+  await expect(quick).toContainText('GIF · 192 × 192')
+  const downloaded = page.waitForEvent('download')
+  await quick.tap()
+  await expect(page.getByTestId('ed-quick-export-overlay')).toBeVisible()
+  const file = await downloaded
+  expect(file.suggestedFilename()).toMatch(/\.gif$/)
+  const bytes = await readFile(await file.path())
+  const pixels = await page.evaluate(async (bytes) => {
+    const decoder = new ImageDecoder({ type: 'image/gif', data: new Uint8Array(bytes) })
+    await decoder.tracks.ready
+    const count = decoder.tracks.selectedTrack?.frameCount ?? 0
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 192
+    const ctx = canvas.getContext('2d')!
+    const colors = new Set<string>()
+    try {
+      for (let i = 0; i < Math.min(count, 12); i++) {
+        const { image } = await decoder.decode({ frameIndex: i })
+        ctx.drawImage(image, 0, 0)
+        image.close()
+        colors.add([...ctx.getImageData(96, 96, 1, 1).data].join(','))
+      }
+      return [...colors].sort()
+    } finally {
+      decoder.close()
+    }
+  }, [...bytes])
+  expect(pixels).toEqual(['0,0,255,255', '255,0,0,255'])
 })

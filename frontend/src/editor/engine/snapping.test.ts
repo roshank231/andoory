@@ -4,6 +4,14 @@ import { SNAP_THRESHOLD_PX, computeResizeSnap, computeSnap } from './snapping'
 const page: Rect = { left: 0, top: 0, width: 400, height: 300 }
 
 describe('computeSnap', () => {
+  it('measures a gap against one aligned object without changing the distance', () => {
+    const text = { left: 60, top: 51, width: 110, height: 25 }
+    const image = { left: 50, top: 109, width: 130, height: 120 }
+    const result = computeSnap(text, [image], page, { measureGaps: true })
+    expect(result.dy).toBe(0)
+    expect(result.spacing).toEqual([{ axis: 'y', gap: 33, segments: [{ from: 76, to: 109, at: 115 }] }])
+  })
+
   it('snaps edges to the page edges within the threshold', () => {
     const r = computeSnap({ left: 3, top: 2, width: 50, height: 50 }, [], page)
     expect(r.dx).toBe(-3)

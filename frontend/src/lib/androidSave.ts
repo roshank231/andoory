@@ -3,7 +3,7 @@ import { Directory, Filesystem } from '@capacitor/filesystem'
 import { uuid } from './uuid'
 
 const AndroidSave = registerPlugin<{
-  save(options: { cacheName: string; filename: string; mime: string }): Promise<{ saved: boolean }>
+  save(options: { cacheName: string; filename: string; mime: string; quick: boolean }): Promise<{ saved: boolean }>
 }>('AndroidSave')
 
 function base64(blob: Blob): Promise<string> {
@@ -15,7 +15,7 @@ function base64(blob: Blob): Promise<string> {
   })
 }
 
-export async function saveToAndroid(blob: Blob, filename: string, signal?: AbortSignal): Promise<boolean> {
+export async function saveToAndroid(blob: Blob, filename: string, signal?: AbortSignal, quick = false): Promise<boolean> {
   const path = `doory-export-${uuid()}.tmp`
   const chunkSize = 512 * 1024
   try {
@@ -28,7 +28,7 @@ export async function saveToAndroid(blob: Blob, filename: string, signal?: Abort
       else await Filesystem.appendFile(options)
     }
     signal?.throwIfAborted()
-    const result = await AndroidSave.save({ cacheName: path, filename, mime: blob.type || 'application/octet-stream' })
+    const result = await AndroidSave.save({ cacheName: path, filename, mime: blob.type || 'application/octet-stream', quick })
     return result.saved
   } finally {
     await Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => undefined)

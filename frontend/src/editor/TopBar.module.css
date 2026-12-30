@@ -154,6 +154,58 @@
   max-width: calc(100vw - 16px);
 }
 
+.quickOverlay {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: calc(var(--ed-rail-bottom, 0px) + 18px);
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(360px, calc(100% - 24px));
+  margin-inline: auto;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-radius);
+  background: var(--ed-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.quickPreview {
+  flex: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 6px;
+  background: var(--ed-surface-2);
+  object-fit: contain;
+}
+
+.quickInfo {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.quickInfo small {
+  overflow: hidden;
+  color: var(--ed-text-dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quickInfo progress {
+  width: 100%;
+  accent-color: var(--ed-accent);
+}
+
+.quickDismiss {
+  display: grid;
+  flex: 0 0 44px;
+  min-height: 44px;
+  place-items: center;
+  border-radius: 8px;
+}
+
 :global([data-android]) .bar {
   gap: 4px;
 }

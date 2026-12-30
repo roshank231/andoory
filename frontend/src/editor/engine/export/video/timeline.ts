@@ -17,6 +17,7 @@ import { playableTransition } from '../../../animation/sampler'
 import { pageSeconds } from '../../../presenter/timing'
 import type { PageSize } from '../../docOps'
 import { clipTracks } from '../../../clips/audio'
+import { type GifAssets, gifDuration } from './gifSource'
 
 export interface PageRef {
   page: DocPage
@@ -56,6 +57,7 @@ export interface Timeline {
 export interface TimelineOptions {
   /** Seconds every page is held; `null` = each page's own time. */
   pageSeconds: number | null
+  gifs?: GifAssets
 }
 
 /** Whole milliseconds, so that every boundary of the timeline is an integer and the scheduler needs no tolerance. */
@@ -74,7 +76,9 @@ export function compileTimeline(pages: readonly PageRef[], options: TimelineOpti
     const transition = index === 0 ? null : playableTransition(ref.page.transition)
     const transitionMs = transition ? whole(transition.durationMs) : 0
     const introMs = whole(timing.introMs)
-    const holdMs = whole(holdSecondsOf(ref.page, options) * 1000)
+    const gifMs = options.gifs ? gifDuration(ref.page, options.gifs) : 0
+    const hold = whole(holdSecondsOf(ref.page, options) * 1000)
+    const holdMs = options.pageSeconds !== null || ref.page.durationSec ? hold : Math.max(hold, gifMs)
     const bodyMs = introMs + holdMs
     const durationMs = transitionMs + bodyMs
     segments.push({
@@ -91,7 +95,7 @@ export function compileTimeline(pages: readonly PageRef[], options: TimelineOpti
       bodyMs,
       introMs,
       holdMs,
-      settledMs: timing.loops ? Number.POSITIVE_INFINITY : whole(timing.endMs),
+      settledMs: timing.loops || gifMs > 0 ? Number.POSITIVE_INFINITY : whole(timing.endMs),
     })
     at += durationMs
   })

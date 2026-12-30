@@ -49,7 +49,7 @@ import { reapplyCase, refitTextbox, syncDirection } from './objects/textStyle'
 import { type CanvasTheme, applyThemeToCanvas, selectionStyle } from './objects/theme'
 import { type Deferred, mergeObject, planPage } from './remoteSync'
 import { type LoadContext, deserializeObjects, serializePage } from './serialization'
-import { type ResizeDrag, type SnapGuide, type SpacingHint, computeResizeSnap, computeSnap } from './snapping'
+import { type ResizeDrag, type SnapGuide, type SpacingHint, computeResizeSnap, computeSnap, measureObjectGaps } from './snapping'
 import { continueList, renumber } from './text/lists'
 import { t as strings } from '../strings'
 import type { CanvasImageFrame } from './api/imageGrids'
@@ -230,6 +230,8 @@ export class PageCanvas {
   /* ------------------------------------------------------------------ layout */
 
   setLayout(zoom: number, win: CanvasWindow): void {
+    const zoomChanged = this.zoom !== zoom
+    const sizeChanged = this.window.width !== win.width || this.window.height !== win.height
     this.zoom = zoom
     this.window = win
     const c = this.canvas
@@ -237,16 +239,21 @@ export class PageCanvas {
     const wrapper = c.wrapperEl
     wrapper.style.left = `${win.x}px`
     wrapper.style.top = `${win.y}px`
-    c.setDimensions({ width: win.width, height: win.height })
+    if (sizeChanged) c.setDimensions({ width: win.width, height: win.height })
     const vpt: TMat2D = [zoom, 0, 0, zoom, -win.x, -win.y]
     c.setViewportTransform(vpt)
     const dpr = c.getRetinaScaling()
-    this.overlayEl.width = Math.round(win.width * dpr)
-    this.overlayEl.height = Math.round(win.height * dpr)
+    const width = Math.round(win.width * dpr)
+    const height = Math.round(win.height * dpr)
+    if (this.overlayEl.width !== width) this.overlayEl.width = width
+    if (this.overlayEl.height !== height) this.overlayEl.height = height
     this.overlayEl.style.width = `${win.width}px`
     this.overlayEl.style.height = `${win.height}px`
-    c.requestRenderAll()
-    this.drawOverlay()
+    if (ANDROID_BUILD && zoomChanged) c.renderAll()
+    else {
+      c.requestRenderAll()
+      this.drawOverlay()
+    }
   }
 
   get currentWindow(): CanvasWindow {
@@ -1150,8 +1157,8 @@ export class PageCanvas {
     target.setCoords()
     const moving = objectRect(target)
     const page: Rect = { left: 0, top: 0, width: this.size.width, height: this.size.height }
-    const threshold = 5 / Math.max(this.zoom, 0.25)
-    const r = computeSnap(moving, others, page, { threshold })
+    const threshold = (ANDROID_BUILD ? 8 : 5) / Math.max(this.zoom, 0.25)
+    const r = computeSnap(moving, others, page, { threshold, measureGaps: host.showGuides })
     if (r.dx !== 0 || r.dy !== 0) {
       target.set({ left: target.left + r.dx, top: target.top + r.dy })
       target.setCoords()
@@ -1180,7 +1187,7 @@ export class PageCanvas {
     const page: Rect = { left: 0, top: 0, width: this.size.width, height: this.size.height }
     const snap = computeResizeSnap(rect, others, page, drag, 5 / Math.max(this.zoom, 0.25))
     this.overlay.guides = this.host.showGuides ? snap.guides : []
-    this.overlay.spacing = []
+    this.overlay.spacing = this.host.showGuides ? measureObjectGaps(rect, others) : []
     if (snap.dx === 0 && snap.dy === 0) return
 
     let fx = drag.x && snap.dx !== 0 ? (rect.width + (drag.x === 'left' ? -snap.dx : snap.dx)) / rect.width : 1
@@ -1211,6 +1218,7 @@ export class PageCanvas {
       top: target.top + (anchorY === undefined ? 0 : drag.y === 'bottom' ? anchorY - next.top : anchorY - (next.top + next.height)),
     })
     target.setCoords()
+    if (this.host.showGuides) this.overlay.spacing = measureObjectGaps(objectRect(target), others)
   }
 
   /* ----------------------------------------------------------------- overlay */

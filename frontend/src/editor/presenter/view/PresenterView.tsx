@@ -7,6 +7,7 @@
 import { ChevronLeft, ChevronRight, MonitorOff, Minus, Pause, Play, Plus, Repeat, RotateCcw, Square } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { t } from '../../strings'
+import { usePressRepeat } from '../../hooks/usePressRepeat'
 import type { ChannelLike, PagePreview } from '../channel'
 import { fitContain } from '../fit'
 import { actionForKey, isActivationKey } from '../keymap'
@@ -101,6 +102,9 @@ export function PresenterView({ session, createChannel }: PresenterViewProps) {
       return next
     })
   }, [])
+
+  const smaller = usePressRepeat(() => changeSize(-1), sizeIndex === 0)
+  const larger = usePressRepeat(() => changeSize(1), sizeIndex === NOTES_SIZES.length - 1)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -201,13 +205,13 @@ export function PresenterView({ session, createChannel }: PresenterViewProps) {
             <div className={styles.notesHead}>
               <h2 className={styles.label}>{t.presenterView.notes}</h2>
               <span className={styles.sizer}>
-                <button type="button" className={styles.mini} aria-label={t.presenterView.smaller} disabled={sizeIndex === 0} data-testid="view-smaller" onClick={() => changeSize(-1)}>
+                <button type="button" className={styles.mini} aria-label={t.presenterView.smaller} disabled={sizeIndex === 0} data-testid="view-smaller" {...smaller}>
                   <Minus size={14} aria-hidden="true" />
                 </button>
                 <span className={styles.sizeValue} aria-label={t.presenterView.textSize(NOTES_SIZES[sizeIndex])} data-testid="view-size">
                   {NOTES_SIZES[sizeIndex]}
                 </span>
-                <button type="button" className={styles.mini} aria-label={t.presenterView.larger} disabled={sizeIndex === NOTES_SIZES.length - 1} data-testid="view-larger" onClick={() => changeSize(1)}>
+                <button type="button" className={styles.mini} aria-label={t.presenterView.larger} disabled={sizeIndex === NOTES_SIZES.length - 1} data-testid="view-larger" {...larger}>
                   <Plus size={14} aria-hidden="true" />
                 </button>
               </span>

@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { I } from '../chrome/icons'
 import { useEditor, useSelection } from '../context'
+import { usePressRepeat } from '../hooks/usePressRepeat'
 import { t } from '../strings'
 import { Popover } from '../ui/Popover'
 import { Tooltip } from '../ui/Tooltip'
@@ -14,11 +15,13 @@ const outside = (raw: string, limit: Limit): boolean => {
   return raw.trim() !== '' && Number.isFinite(n) && (n < limit.min || n > limit.max)
 }
 
-/** `−  36  +` with an inverted number box. The range is the field's tooltip; a value outside it is clamped when committed. */
+/** Tap, hold, or type a stepper value. Out-of-range input is clamped on commit. */
 export function Stepper({ label, value, limit, onChange, testId }: { label: string; value: number; limit: Limit; onChange: (value: number, key?: string) => void; testId: string }) {
   const [draft, setDraft] = useState<string | null>(null)
   const { min, max, step } = limit
   const clamp = (n: number): number => clampTo(limit, Math.round(n))
+  const decrease = usePressRepeat(() => onChange(clamp(value - step), 'step'), value <= min)
+  const increase = usePressRepeat(() => onChange(clamp(value + step), 'step'), value >= max)
   const commit = (raw: string): void => {
     setDraft(null)
     const n = Number(raw)
@@ -27,7 +30,7 @@ export function Stepper({ label, value, limit, onChange, testId }: { label: stri
   const hint = rangeHint(limit)
   return (
     <div className={ed.stepper} role="group" aria-label={label} title={hint} data-testid={testId}>
-      <button type="button" className={ed.stepBtn} aria-label={t.ctx.decreaseSize} title={t.ctx.decreaseSize} disabled={value <= min} data-testid={`${testId}-minus`} onClick={() => onChange(clamp(value - step), 'step')}>
+      <button type="button" className={ed.stepBtn} aria-label={t.ctx.decreaseSize} title={t.ctx.decreaseSize} disabled={value <= min} data-testid={`${testId}-minus`} {...decrease}>
         −
       </button>
       <input
@@ -62,7 +65,7 @@ export function Stepper({ label, value, limit, onChange, testId }: { label: stri
           }
         }}
       />
-      <button type="button" className={ed.stepBtn} aria-label={t.ctx.increaseSize} title={t.ctx.increaseSize} disabled={value >= max} data-testid={`${testId}-plus`} onClick={() => onChange(clamp(value + step), 'step')}>
+      <button type="button" className={ed.stepBtn} aria-label={t.ctx.increaseSize} title={t.ctx.increaseSize} disabled={value >= max} data-testid={`${testId}-plus`} {...increase}>
         +
       </button>
     </div>

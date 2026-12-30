@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -21,6 +21,29 @@ describe('Stepper (font size, 8-200)', () => {
     render(<Stepper label="Font size" value={value} limit={FONT_SIZE} testId="fs" onChange={onChange} />)
     return { onChange, input: screen.getByRole('spinbutton', { name: 'Font size' }) }
   }
+
+  it('steps faster during a hold, stops on release, and does not double-count the click', () => {
+    vi.useFakeTimers()
+    try {
+      const { onChange } = setup()
+      const plus = screen.getByRole('button', { name: 'Increase size' })
+      const hold = new MouseEvent('pointerdown', { button: 0, bubbles: true })
+      Object.defineProperties(hold, { isPrimary: { value: true }, pointerId: { value: 1 } })
+      fireEvent(plus, hold)
+      act(() => vi.advanceTimersByTime(650))
+      const first = onChange.mock.calls.length
+      expect(first).toBeGreaterThan(0)
+      act(() => vi.advanceTimersByTime(650))
+      const second = onChange.mock.calls.length
+      expect(second - first).toBeGreaterThan(first)
+      fireEvent.pointerUp(plus, { pointerId: 1 })
+      fireEvent.click(plus, { detail: 1 })
+      act(() => vi.advanceTimersByTime(1000))
+      expect(onChange).toHaveBeenCalledTimes(second)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
   it('shows the range as its tooltip and in the input’s native bounds', () => {
     const { input } = setup()

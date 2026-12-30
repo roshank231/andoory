@@ -1,5 +1,6 @@
 import { ChevronDown, Copy, Download, History, Menu as MenuIcon, Presentation, Share2, SlidersHorizontal, Users } from 'lucide-react'
 import { ANDROID_BUILD } from '@/lib/android'
+import { msg } from '@/i18n/catalog'
 import { useContrast } from '@/lib/contrast'
 import { useSizePresets } from '@/lib/sizePresets'
 import { getPageSize } from './engine/pageSizes'
@@ -15,12 +16,17 @@ import { contextMenuItems } from './contextMenuItems'
 import { DEFAULT_EXPORT_OPTIONS, exportFormats } from './engine/export/registry'
 import { type ExportChoice, describeChoice, designPreset, loadLastExport, saveLastExport, suggestionFor } from './engine/export/choices'
 import { copyPageAsPng, downloadFiles, runExport } from './engine/export/exporter'
+import { bestMotionChoice, quickStillChoice } from './engine/export/quickChoice'
+import { loadGifAssets } from './engine/export/video/gifSource'
+import { withFormat } from './engine/export/video/options'
+import { useExportGifs } from './hooks/useExportGifs'
 import { useNotesOpen } from './panels/notesVisibility'
 import { useTimelineView } from './workspace/timelineVisibility'
 import { type PanelDefinition } from './panels/registry'
 import { preloadDialog } from './dialogs/registry'
 import { useVisiblePanels } from './panels/useVisiblePanels'
 import { SaveStatus } from './SaveStatus'
+import { QuickExportOverlay, type QuickExportState } from './QuickExportOverlay'
 import { t } from './strings'
 import { Menu, type MenuItem } from './ui/Menu'
 import { Tooltip } from './ui/Tooltip'
@@ -115,6 +121,7 @@ function MenuButton({ label, items, testId, icon, onOpen }: { label: string; ite
  */
 function ShareMenu({ onPresent }: { onPresent: () => void }) {
   const editor = useEditor()
+  const doc = useEditorState((s) => s.doc)
   const mode = useEditorState((s) => s.mode)
   const readOnly = useEditorState((s) => s.readOnly)
   const formats = useSyncExternalStore(exportFormats.subscribe, exportFormats.getSnapshot)
@@ -122,31 +129,67 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   useSizePresets()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const scan = useExportGifs(editor, doc, ANDROID_BUILD && open)
+  const [overlay, setOverlay] = useState<QuickExportState | null>(null)
+  const quickAbort = useRef<AbortController | null>(null)
   const anchor = useRef<HTMLButtonElement>(null)
   // The account dialog may take a moment to load; a second pick of "Share with people" meanwhile is ignored.
   const sharing = useRef(false)
   const canShare = !ANDROID_BUILD && !readOnly && (mode === 'guest' || !!editor.adapter.services.sharing)
 
+  useEffect(() => () => quickAbort.current?.abort(), [])
+
+  const closeQuick = useCallback(() => {
+    quickAbort.current?.abort()
+    setOverlay(null)
+  }, [])
+
   const quick = useCallback(
-    async (choice: ExportChoice): Promise<void> => {
-      if (exportFormats.get(choice.formatId)?.controls.video) {
+    async (choice: ExportChoice, direct = false): Promise<void> => {
+      if (!direct && exportFormats.get(choice.formatId)?.controls.video) {
         editor.openDialog('download', { format: choice.formatId })
         return
       }
       setBusy(true)
       const notes: string[] = []
+      const controller = new AbortController()
+      if (direct) {
+        quickAbort.current = controller
+        setOverlay({ progress: null })
+      }
       try {
-        const files = await runExport(editor, { formatId: choice.formatId, pages: { kind: 'all' }, options: choice.options, onNote: (note) => notes.push(note) })
-        if ((await downloadFiles(files)) === false) return
+        const signal = controller.signal
+        const gifs = direct
+          ? scan?.gifs ?? await loadGifAssets(doc.pages, editor.loadContext, signal)
+          : undefined
+        const picked = gifs ? bestMotionChoice(doc, doc.pages.map((page, index) => ({ page, index })), gifs) ?? choice : choice
+        const run = (selected: ExportChoice) => runExport(editor, {
+          formatId: selected.formatId, pages: { kind: 'all' }, options: selected.options, signal, gifs,
+          onNote: (note) => notes.push(note),
+          onProgress: direct ? (progress) => { if (!signal.aborted) setOverlay({ progress }) } : undefined,
+        })
+        const files = await run(picked).catch((error: unknown) => {
+          if (direct && picked.formatId === 'mp4' && picked.options.video && (error as { code?: string })?.code === 'unsupported') {
+            return run({ formatId: 'webm', options: { ...picked.options, video: withFormat(picked.options.video, 'webm') } })
+          }
+          throw error
+        })
+        signal.throwIfAborted()
+        if ((await downloadFiles(files, signal, direct)) === false) return
+        if (direct && files[0]) setOverlay({ file: files[0] })
         saveLastExport(choice)
-        editor.toast(notes[0] ?? t.dialog.downloadDone, notes.length > 0 ? 'info' : 'success')
+        if (!direct) editor.toast(notes[0] ?? t.dialog.downloadDone, notes.length > 0 ? 'info' : 'success')
       } catch (err) {
-        editor.toast(err instanceof Error && err.message ? err.message : t.dialog.downloadFailed, 'error')
+        if (!controller.signal.aborted) editor.toast(err instanceof Error && err.message ? err.message : t.dialog.downloadFailed, 'error')
       } finally {
+        if (direct) {
+          quickAbort.current = null
+          setOverlay((current) => current && 'file' in current ? current : null)
+        }
         setBusy(false)
       }
     },
-    [editor],
+    [doc, editor, scan],
   )
 
   const copy = (): void => {
@@ -168,16 +211,27 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   const usable = (id: string): boolean => formats.some((f) => f.id === id && (!f.available || f.available(editor)))
   const preset = open ? designPreset(editor) : null
   const suggested = preset ? suggestionFor(editor, preset) : null
+  const scanGifs = scan?.gifs
+  const motion = ANDROID_BUILD && open && scanGifs ? bestMotionChoice(doc, doc.pages.map((page, index) => ({ page, index })), scanGifs) : null
+  const direct = ANDROID_BUILD && open ? motion ?? quickStillChoice(editor, suggested ?? undefined) : null
   const last = open ? loadLastExport(editor) : null
   const tile = (id: keyof typeof t.topbar.formatHint): MenuItem[] => {
-    if (!usable(id)) return []
+    if (!usable(id) || motion) return []
     const options = id === 'png' ? { ...DEFAULT_EXPORT_OPTIONS, transparent: true } : DEFAULT_EXPORT_OPTIONS
     return [{ id, label: exportFormats.get(id)?.label ?? id, hint: t.topbar.formatHint[id], tile: true, onSelect: () => void quick({ formatId: id, options }) }]
   }
   const items: MenuItem[] = [
     ...(canShare ? [{ id: 'share-people', label: t.topbar.shareWithPeople, hint: t.topbar.shareWithPeopleHint, icon: <Users size={16} aria-hidden="true" />, onSelect: share }, { id: 's-share', separator: true }] : []),
     { id: 'h-download', label: t.topbar.downloadHeading, heading: true },
-    ...(preset && suggested
+    ...(direct ? [{
+      id: 'suggested',
+      label: msg('Quick export'),
+      hint: !scan ? msg('Checking for motion…') : `${describeChoice(direct)} · ${direct.dimensions}`,
+      feature: exportFormats.get(direct.formatId)?.label ?? direct.formatId,
+      icon: <Download size={16} aria-hidden="true" />,
+      disabled: !scan,
+      onSelect: () => void quick(direct, true),
+    }] : preset && suggested
       ? [
           {
             id: 'suggested',
@@ -194,9 +248,9 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
     ...tile('webp'),
     ...tile('pdf'),
     ...tile('svg'),
-    ...(formats.some((f) => f.controls.video) ? [{ id: 'video', label: t.topbar.videoDownload, hint: t.topbar.videoDownloadHint, tile: true, onSelect: () => editor.openDialog('download', { format: 'mp4' }) }] : []),
-    ...(last && usable(last.formatId) ? [{ id: 'last', label: t.topbar.lastUsed, hint: describeChoice(last), icon: <History size={16} aria-hidden="true" />, onSelect: () => void quick(last) }] : []),
-    { id: 'more', label: t.topbar.moreDownloadOptions, icon: <SlidersHorizontal size={16} aria-hidden="true" />, shortcut: commands.get('file.download')?.shortcut, onSelect: () => editor.openDialog('download') },
+    ...(formats.some((f) => f.controls.video) ? [{ id: 'video', label: t.topbar.videoDownload, hint: t.topbar.videoDownloadHint, tile: true, onSelect: () => editor.openDialog('download', { format: motion?.formatId ?? 'mp4' }) }] : []),
+    ...(last && !motion && usable(last.formatId) ? [{ id: 'last', label: t.topbar.lastUsed, hint: describeChoice(last), icon: <History size={16} aria-hidden="true" />, onSelect: () => void quick(last) }] : []),
+    { id: 'more', label: t.topbar.moreDownloadOptions, icon: <SlidersHorizontal size={16} aria-hidden="true" />, shortcut: commands.get('file.download')?.shortcut, onSelect: () => editor.openDialog('download', motion ? { format: motion.formatId } : undefined) },
     ...(!ANDROID_BUILD ? [{ id: 'copy', label: t.topbar.copyImage, icon: <Copy size={16} aria-hidden="true" />, onSelect: copy }] : []),
     { id: 's-present', separator: true },
     { id: 'h-present', label: t.topbar.presentHeading, heading: true },
@@ -227,6 +281,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
         <ChevronDown size={14} aria-hidden="true" className={styles.chevron} />
       </button>
       {open ? <Menu label={label} items={items} anchorRef={anchor} onClose={() => setOpen(false)} className={styles.shareMenu} /> : null}
+      {overlay ? <QuickExportOverlay state={overlay} onClose={closeQuick} /> : null}
     </>
   )
 }

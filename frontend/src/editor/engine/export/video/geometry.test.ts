@@ -30,8 +30,8 @@ describe('frameSize', () => {
     expect(banner.width / banner.height).toBeCloseTo(6, 1)
   })
 
-  it('holds a GIF at 720 px on its longer side for the design size', () => {
-    expect(frameSize({ width: 1920, height: 1080 }, 'design', 'gif')).toEqual({ width: 720, height: 404 })
+  it('holds a design-size GIF at 1080 px on its longer side', () => {
+    expect(frameSize({ width: 1920, height: 1080 }, 'design', 'gif')).toEqual({ width: 1080, height: 606 })
   })
 
   it('survives a degenerate design', () => {

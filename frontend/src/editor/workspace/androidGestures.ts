@@ -1,3 +1,5 @@
+import { flushSync } from 'react-dom'
+import type { FabricObject } from 'fabric'
 import type { EditorEngine } from '../engine/editor'
 import type { PageCanvas } from '../engine/pageCanvas'
 import { clampZoom } from '../engine/zoom'
@@ -6,8 +8,9 @@ const DRAG_SLOP = 5
 const MIN_PINCH_DISTANCE = 12
 
 type Point = { x: number; y: number }
-type Pan = { id: number; start: Point; left: number; top: number; moved: boolean; deselect: boolean }
-type Pinch = { distance: number; zoom: number; center: Point }
+type Hit = { view: PageCanvas; object?: FabricObject; element: HTMLCanvasElement }
+type Pan = { id: number; start: Point; left: number; top: number; moved: boolean; deselect: boolean; hit?: Hit }
+type Pinch = { distance: number; zoom: number; center: Point; pageId: string; pageX: number; pageY: number }
 
 const point = (event: PointerEvent): Point => ({ x: event.clientX, y: event.clientY })
 const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y)
@@ -19,14 +22,17 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
   let pan: Pan | undefined
   let pinch: Pinch | undefined
   let frame = 0
+  let armed: FabricObject | undefined
+  let replayingTap = false
 
-  const startPan = (event: PointerEvent, deselect: boolean): Pan => ({
+  const startPan = (event: PointerEvent, deselect: boolean, hit?: Hit): Pan => ({
     id: event.pointerId,
     start: point(event),
     left: scroller.scrollLeft,
     top: scroller.scrollTop,
     moved: false,
     deselect,
+    hit,
   })
 
   const pair = (): { center: Point; distance: number } => {
@@ -34,6 +40,22 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
     const a = point(first!)
     const b = point(second!)
     return { center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.max(MIN_PINCH_DISTANCE, distance(a, b)) }
+  }
+
+  const startPinch = (): Pinch | undefined => {
+    const next = pair()
+    const boards = [...scroller.querySelectorAll<HTMLElement>('[data-artboard]')]
+      .map((element) => ({ id: element.dataset.pageId!, bounds: element.getBoundingClientRect() }))
+    const offset = (rect: DOMRect): number => Math.max(rect.top - next.center.y, next.center.y - rect.bottom, 0)
+    const board = boards.reduce<typeof boards[number] | undefined>((best, entry) =>
+      !best || offset(entry.bounds) < offset(best.bounds) ? entry : best, undefined)
+    if (!board) return
+    const zoom = editor.state.zoom
+    return {
+      ...next, zoom, pageId: board.id,
+      pageX: (next.center.x - board.bounds.left) / zoom,
+      pageY: (next.center.y - board.bounds.top) / zoom,
+    }
   }
 
   const applyPinch = (): void => {
@@ -45,10 +67,12 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
       scroller.scrollLeft += pinch.center.x - next.center.x
       scroller.scrollTop += pinch.center.y - next.center.y
     } else {
-      editor.view.setZoom(zoom, {
-        clientX: pinch.center.x, clientY: pinch.center.y,
+      const { center, pageId, pageX, pageY } = pinch
+      flushSync(() => editor.view.setZoom(zoom, {
+        clientX: center.x, clientY: center.y,
         targetClientX: next.center.x, targetClientY: next.center.y,
-      })
+        pageId, pageX, pageY,
+      }))
     }
     pinch.center = next.center
   }
@@ -66,7 +90,7 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
   }
 
   const down = (event: PointerEvent): void => {
-    if (event.pointerType !== 'touch') return
+    if (event.pointerType !== 'touch' || replayingTap) return
     if (fingers.size === 0 && (event.target as Element | null)?.closest('button, input, select, textarea, a, [contenteditable="true"]')) return
     fingers.set(event.pointerId, event)
 
@@ -75,7 +99,7 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
       if (fingers.size === 2) {
         finishEditing()
         pan = undefined
-        pinch = { ...pair(), zoom: editor.state.zoom }
+        pinch = startPinch()
         for (const id of fingers.keys()) scroller.setPointerCapture(id)
       } else scroller.setPointerCapture(event.pointerId)
       return
@@ -84,13 +108,19 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
     const { ui, readOnly } = editor.state
     const hand = ui.tool === 'hand' || ui.spaceDown
     const view = editor.allViews().find(({ canvas }) => canvas.upperCanvasEl === event.target)
-    if (!hand && !readOnly && view && (ui.tool === 'text' || view.canvas.findTarget(event).target)) {
+    const object = view?.canvas.findTarget(event).target
+    const active = view?.canvas.getActiveObject()
+    const handle = active?.findControl(view!.canvas.getViewportPoint(event), true)
+    if (!hand && !readOnly && view && (handle || (active && active === armed && object === active))) {
       editing = { id: event.pointerId, view }
       return
     }
 
     consume(event)
-    pan = startPan(event, !hand)
+    const hit = !hand && !readOnly && view && (object || ui.tool === 'text')
+      ? { view, object, element: view.canvas.upperCanvasEl }
+      : undefined
+    pan = startPan(event, !hand, hit)
     scroller.setPointerCapture(event.pointerId)
   }
 
@@ -127,18 +157,33 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
     }
     fingers.delete(event.pointerId)
     if (pinch) {
-      if (fingers.size >= 2) pinch = { ...pair(), zoom: editor.state.zoom }
+      if (fingers.size >= 2) pinch = startPinch()
       else {
         pinch = undefined
         const remaining = fingers.values().next().value
         if (remaining) pan = startPan(remaining, false)
       }
     } else if (pan?.id === event.pointerId) {
-      if (pan.deselect && !pan.moved && event.type === 'pointerup') {
-        editor.clearSelection()
-        editor.patchUi({ contextMenu: null })
-      }
+      const { hit, moved, deselect } = pan
       pan = undefined
+      if (event.type === 'pointerup' && !moved) {
+        if (hit && !hit.view.isDisposed()) {
+          // The gesture stayed a tap. Let Fabric see both events now so a drag over an unselected object never picks it up.
+          const init = { bubbles: true, cancelable: true, clientX: event.clientX, clientY: event.clientY, pointerId: event.pointerId, pointerType: 'touch', isPrimary: true }
+          replayingTap = true
+          try {
+            hit.element.dispatchEvent(new PointerEvent('pointerdown', { ...init, buttons: 1 }))
+            hit.element.dispatchEvent(new PointerEvent('pointerup', init))
+            armed = hit.view.canvas.getActiveObject()
+          } finally {
+            replayingTap = false
+          }
+        } else if (deselect) {
+          armed = undefined
+          editor.clearSelection()
+          editor.patchUi({ contextMenu: null })
+        }
+      }
     }
   }
 

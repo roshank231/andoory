@@ -241,14 +241,17 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
     const targetX = anchor?.targetClientX === undefined ? cx : anchor.targetClientX - rect.left
     const targetY = anchor?.targetClientY === undefined ? cy : anchor.targetClientY - rect.top
     const yOld = scrolled.top + cy
-    const slot = before.layout.slots.find((s) => yOld >= s.artboardTop && yOld <= s.bottom) ?? before.layout.slots.find((s) => s.bottom >= yOld) ?? before.layout.slots[before.layout.slots.length - 1]
+    const slot = before.layout.slots.find((s) => s.id === anchor?.pageId)
+      ?? before.layout.slots.find((s) => yOld >= s.artboardTop && yOld <= s.bottom)
+      ?? before.layout.slots.find((s) => s.bottom >= yOld)
+      ?? before.layout.slots[before.layout.slots.length - 1]
     const ratio = zoom / before.zoom
     if (slot) {
       const next = layout.slots.find((s) => s.id === slot.id)
       if (next) {
         const relativeY = yOld - slot.artboardTop
         const within = ANDROID_BUILD ? relativeY : Math.min(slot.height, Math.max(0, relativeY))
-        scroller.scrollTop = Math.max(0, next.artboardTop + within * ratio - targetY)
+        scroller.scrollTop = Math.max(0, next.artboardTop + (anchor?.pageY === undefined ? within * ratio : anchor.pageY * zoom) - targetY)
       }
     }
     // Horizontal: keep the artboard-relative x of the anchor.
@@ -259,7 +262,7 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
       const oldArtLeft = slot ? slotLeft(before.layout, slot, rect.width + (ANDROID_BUILD ? TOUCH_GUTTER * 2 : 0)) : 0
       const relativeX = scrolled.left + cx - oldArtLeft
       const xWithin = ANDROID_BUILD ? relativeX : Math.min(slot?.width ?? 0, Math.max(0, relativeX))
-      scroller.scrollLeft = Math.max(0, artLeftNow + xWithin * ratio - targetX)
+      scroller.scrollLeft = Math.max(0, artLeftNow + (anchor?.pageX === undefined ? xWithin * ratio : anchor.pageX * zoom) - targetX)
     }
     lastScroll.current = { top: scroller.scrollTop, left: scroller.scrollLeft }
     windows.current.clear()

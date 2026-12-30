@@ -47,7 +47,7 @@ export async function runRecorder(job: VideoJob, prepared: Prepared, mime: strin
   const { timeline, frame, frames } = prepared
   const fps = options.fps
   const warnings: VideoWarning[] = ['real-time']
-  const composer = new FrameComposer({ frame, fit: options.fit, loadContext: job.host.loadContext, readback: false, media: exportSources })
+  const composer = new FrameComposer({ frame, fit: options.fit, loadContext: job.host.loadContext, readback: false, media: exportSources, gifs: job.gifs })
   const canvas = document.createElement('canvas')
   canvas.width = frame.width
   canvas.height = frame.height

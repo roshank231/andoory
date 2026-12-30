@@ -70,6 +70,7 @@ export interface VideoJob {
   /** The chosen pages in the order they play, with their place in the document. */
   pages: { page: DocPage; index: number }[]
   options: VideoOptions
+  gifs?: import('./gifSource').GifAssets
   title: string
   signal: AbortSignal
   onProgress?(progress: VideoProgress): void

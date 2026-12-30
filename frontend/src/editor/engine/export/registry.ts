@@ -59,6 +59,7 @@ export interface ExportContext {
   /** Pages to export, in document order, with their 0-based index in the document. */
   pages: { page: DocPage; index: number }[]
   options: ExportOptions
+  gifs?: import('./video/gifSource').GifAssets
   title: string
   /** How the files are named (simple or structured, and the run's timestamp). Simple when absent. */
   naming?: FileNaming

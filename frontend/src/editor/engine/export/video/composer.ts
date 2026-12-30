@@ -17,6 +17,7 @@ import { type ClipLook, drawWithLook } from '../../../clips/look'
 import { parseColor } from '../../colors'
 import type { LoadContext } from '../../serialization'
 import { type Rect, type Size, barColour, coversFrame, placePage } from './geometry'
+import type { GifAssets } from './gifSource'
 import type { FitMode } from './options'
 import type { FramePlan } from './schedule'
 import type { Segment } from './timeline'
@@ -29,6 +30,7 @@ export interface ComposerOptions {
   readback: boolean
   /** Where video clips get their pictures (each frame waits for the exact one); without it clips show their poster. */
   media?: ClipMediaFactory
+  gifs?: GifAssets
 }
 
 interface Entered {
@@ -144,7 +146,7 @@ export class FrameComposer {
     this.entered = null
     const { frame, fit } = this.options
     const { rect, scale } = placePage(segment.size, frame, fit)
-    const renderer = await createFrameRenderer(segment.page, segment.size, this.options.loadContext, { multiplier: scale, media: this.options.media })
+    const renderer = await createFrameRenderer(segment.page, segment.size, this.options.loadContext, { multiplier: scale, media: this.options.media, gifs: this.options.gifs })
     if (this.disposed) {
       renderer.dispose()
       throw new DOMException('Export cancelled', 'AbortError')

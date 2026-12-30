@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { I } from '../chrome/icons'
 import { useEditor, useEditorState } from '../context'
 import { MAX_ZOOM, MIN_ZOOM, zoomLabel } from '../engine/zoom'
+import { usePressRepeat } from '../hooks/usePressRepeat'
 import { t } from '../strings'
 import { Menu, type MenuItem } from '../ui/Menu'
 import { Tooltip } from '../ui/Tooltip'
@@ -24,6 +25,8 @@ export function ZoomControls() {
   const readOnly = useEditorState((s) => s.readOnly)
   const [menu, setMenu] = useState(false)
   const anchor = useRef<HTMLButtonElement>(null)
+  const zoomOut = usePressRepeat(() => editor.view.zoomOut(), zoom <= MIN_ZOOM)
+  const zoomIn = usePressRepeat(() => editor.view.zoomIn(), zoom >= MAX_ZOOM)
 
   const items: MenuItem[] = [
     { id: 'fit-page', label: t.workspace.fitPage, icon: <Maximize size={16} />, shortcut: 'Shift+1', checked: mode === 'fit-page', onSelect: () => editor.view.fit('fit-page') },
@@ -42,7 +45,7 @@ export function ZoomControls() {
   return (
     <div className={styles.zoom} role="group" aria-label={t.workspace.zoomControls} data-testid="ed-zoombar">
       <Tooltip label={t.workspace.zoomOut} shortcut="Mod+-" side="top">
-        <button type="button" className={styles.zoomBtn} aria-label={t.workspace.zoomOut} data-testid="ed-zoom-out" onClick={() => editor.view.zoomOut()}>
+        <button type="button" className={styles.zoomBtn} aria-label={t.workspace.zoomOut} data-testid="ed-zoom-out" {...zoomOut}>
           {I.zoomOut}
         </button>
       </Tooltip>
@@ -59,7 +62,7 @@ export function ZoomControls() {
         onChange={(e) => editor.view.setZoom(fromSlider(Number(e.target.value)))}
       />
       <Tooltip label={t.workspace.zoomIn} shortcut="Mod+=" side="top">
-        <button type="button" className={styles.zoomBtn} aria-label={t.workspace.zoomIn} data-testid="ed-zoom-in" onClick={() => editor.view.zoomIn()}>
+        <button type="button" className={styles.zoomBtn} aria-label={t.workspace.zoomIn} data-testid="ed-zoom-in" {...zoomIn}>
           {I.zoomIn}
         </button>
       </Tooltip>

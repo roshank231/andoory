@@ -324,6 +324,7 @@
   color: var(--ed-text-dim);
   font: 600 15px / 1 var(--font-sans);
   cursor: pointer;
+  touch-action: manipulation;
   transition: background var(--ed-dur);
 }
 .stepBtn:hover:not(:disabled) {
@@ -344,8 +345,9 @@
   padding: 0;
   border: none;
   border-radius: 0;
-  background: var(--ed-text);
-  color: var(--ed-surface);
+  background: var(--ed-surface-2);
+  color: var(--ed-text);
+  border-inline: 1px solid var(--ed-border);
   text-align: center;
   font: 600 13px / 1 var(--font-sans);
   appearance: textfield;
@@ -353,6 +355,7 @@
 }
 .stepInput:focus-visible {
   outline: none;
+  background: var(--ed-accent-glow);
 }
 .stepInput::-webkit-outer-spin-button,
 .stepInput::-webkit-inner-spin-button {

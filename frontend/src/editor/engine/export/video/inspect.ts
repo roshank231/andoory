@@ -252,6 +252,7 @@ export function inspectGif(bytes: Uint8Array): GifInfo {
       info.frames += 1
       info.delaysCs.push(pendingDelay)
       info.totalCs += pendingDelay
+      pendingDelay = 0
       if (local) info.localPalettes += 1
       at += 10 + (local ? 3 * 2 ** ((bytes[at + 9] & 7) + 1) : 0) + 1
       skipBlocks()

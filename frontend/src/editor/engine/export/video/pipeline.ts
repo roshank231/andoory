@@ -29,6 +29,7 @@ import { GifTooLargeError } from './gifProtocol'
 import { FORMAT_RULES, type VideoOptions, isValidVideoOptions } from './options'
 import { FrameCursor, type FramePlan, frameCount, frameDurationUs, frameTimestampUs, gifDelayCs, repeatsPrevious } from './schedule'
 import { frameSize } from './geometry'
+import { type GifAssets, loadGifAssets } from './gifSource'
 import { Slicer, waitForQueue } from './slicer'
 import { clipSoundOf, compileTimeline, slotDurationsMs } from './timeline'
 import { AUDIO_RATE, type Deps, type Prepared, type VideoJob, type VideoProgress, type VideoResult, type VideoWarning, fileNameFor } from './types'
@@ -44,11 +45,11 @@ const PROGRESS_EVERY_MS = 100
 
 const defaultDeps: Deps = { codecs: browserCodecs, mix: mixAudio, encodeSound: encodeAudio, now: () => performance.now(), gifWorker: undefined }
 
-export function prepare(document: DoryDocument, pages: readonly { page: DocPage; index: number }[], options: VideoOptions): Prepared {
+export function prepare(document: DoryDocument, pages: readonly { page: DocPage; index: number }[], options: VideoOptions, gifs?: GifAssets): Prepared {
   if (!isValidVideoOptions(options)) throw new VideoExportError('invalid-options', 'These video settings are not valid.')
   if (pages.length === 0) throw new VideoExportError('no-pages', 'Select at least one page.')
   const sized = pages.map((p) => ({ ...p, size: pageSize(document, p.page) }))
-  const timeline = compileTimeline(sized, { pageSeconds: options.pageSeconds })
+  const timeline = compileTimeline(sized, { pageSeconds: options.pageSeconds, gifs })
   if (timeline.totalMs > FORMAT_RULES[options.format].maxMs) throw new VideoExportError('too-long', 'The video is longer than this format allows.')
   const frame = frameSize(sized[0].size, options.resolution, options.format)
   const audible = readTracks(document).some(isAudible) || clipSoundOf(timeline).length > 0
@@ -61,7 +62,9 @@ export async function runVideoExport(job: VideoJob): Promise<VideoResult> {
   const startedAt = deps.now()
   try {
     throwIfAborted(job.signal)
-    const prepared = prepare(job.document, job.pages, job.options)
+    const gifs = job.gifs ?? await loadGifAssets(job.pages.map(({ page }) => page), job.host.loadContext, job.signal)
+    job = { ...job, gifs }
+    const prepared = prepare(job.document, job.pages, job.options, gifs)
     if (job.options.format === 'gif') return await runGif(job, prepared, deps, startedAt)
     const plan = await planEncoding({ format: job.options.format, size: prepared.frame, fps: job.options.fps, quality: job.options.quality, audio: prepared.hasSound }, deps.codecs)
     if (plan.engine === 'none') throw new VideoExportError('unsupported', 'This browser cannot make video files.')
@@ -164,7 +167,7 @@ async function runWebCodecs(job: VideoJob, prepared: Prepared, plan: Extract<Enc
       failure ??= error
     },
   })
-  const composer = new FrameComposer({ frame, fit: options.fit, loadContext: job.host.loadContext, readback: false, media: exportSources })
+  const composer = new FrameComposer({ frame, fit: options.fit, loadContext: job.host.loadContext, readback: false, media: exportSources, gifs: job.gifs })
   try {
     encoder.configure(plan.video.config)
     const cursor = new FrameCursor(timeline, fps)
@@ -226,7 +229,7 @@ async function runGif(job: VideoJob, prepared: Prepared, deps: Deps, startedAt: 
   const framesStartAt = { value: deps.now() }
   const report = progressReporter(job, deps, startedAt, framesStartAt, { sound: 0, finishing: 0.03 })
   const sink = await createGifSink({ width: frame.width, height: frame.height, loops: options.loops, dither: options.dither, maxBytes: GIF_MAX_BYTES }, deps.gifWorker)
-  const composer = new FrameComposer({ frame, fit: options.fit, loadContext: job.host.loadContext, readback: true, media: exportSources })
+  const composer = new FrameComposer({ frame, fit: options.fit, loadContext: job.host.loadContext, readback: true, media: exportSources, gifs: job.gifs })
   try {
     const cursor = new FrameCursor(timeline, fps)
     const slicer = new Slicer()

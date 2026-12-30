@@ -50,7 +50,7 @@ export interface FormatRules {
 export const FORMAT_RULES: Readonly<Record<VideoFormat, FormatRules>> = {
   mp4: { fps: [24, 30, 60], resolutions: ['design', 480, 720, 1080, 2160], defaultFps: 30, defaultResolution: 'design', maxMs: 10 * 60_000, designMaxSide: 1920 },
   webm: { fps: [24, 30, 60], resolutions: ['design', 480, 720, 1080, 2160], defaultFps: 30, defaultResolution: 'design', maxMs: 10 * 60_000, designMaxSide: 1920 },
-  gif: { fps: [5, 10, 15, 20], resolutions: [240, 360, 480, 720], defaultFps: 15, defaultResolution: 480, maxMs: 2 * 60_000, designMaxSide: 720 },
+  gif: { fps: [5, 10, 15, 20], resolutions: ['design', 240, 360, 480, 720], defaultFps: 15, defaultResolution: 480, maxMs: 2 * 60_000, designMaxSide: 1080 },
 }
 
 /** Page time bounds, the same 1-600 s the page time chip accepts. */

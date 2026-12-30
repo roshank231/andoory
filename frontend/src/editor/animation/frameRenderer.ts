@@ -11,11 +11,12 @@
  *
  * At rest (every enter finished, no exit started) a frame equals the page as the export renders it.
  */
-import { type FabricImage, type FabricObject, StaticCanvas } from 'fabric'
+import { FabricImage, type FabricObject, Group, Pattern, StaticCanvas } from 'fabric'
 import type { DocObject, DocPage } from '@/types/document'
 import { type ClipLook, drawWithLook, lookOf } from '../clips/look'
 import { type Clip, clipPlaysAt, clipShownAt, clipTimeAt, readClip } from '../clips/model'
 import { asDory } from '../engine/objects/dory'
+import { GifFrameSource, type GifAssets } from '../engine/export/video/gifSource'
 import { type BuiltBackground, buildBackground } from '../engine/objects/background'
 import { shapeEffectPadding } from '../engine/objects/shapeBlur'
 import { renderableObjects } from '../engine/render'
@@ -44,6 +45,7 @@ export interface FrameRendererOptions {
    * server's image export); with it, each clip shows the frame of the moment.
    */
   media?: ClipMediaFactory
+  gifs?: GifAssets
   /** A clip's picture changed on its own (a seek landed while the clock stood still): draw the frame again. */
   onMediaFrame?: () => void
 }
@@ -122,6 +124,35 @@ interface ClipPart {
   look: ClipLook
   /** The source's `version` the tile shows. */
   drawn: number
+}
+
+interface GifTarget {
+  source: GifFrameSource
+  useSurface(surface: HTMLCanvasElement): void
+  context: CanvasRenderingContext2D
+  drawn?: VideoFrame
+}
+
+function gifTarget(source: GifFrameSource, width: number, height: number, useSurface: GifTarget['useSurface']): GifTarget {
+  const surface = createCanvas(width, height)
+  return { source, useSurface, context: context2d(surface) }
+}
+
+function paintGifs(targets: GifTarget[], holder: StaticCanvas): boolean {
+  let moved = false
+  for (const part of targets) {
+    const frame = part.source.frame
+    if (!frame || frame === part.drawn) continue
+    moved = true
+    part.drawn = frame
+    const { context } = part
+    const { canvas } = context
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    context.drawImage(frame, 0, 0, canvas.width, canvas.height)
+    part.useSurface(canvas)
+  }
+  if (moved) holder.renderAll()
+  return moved
 }
 
 type Layer = StaticLayer | AnimatedLayer
@@ -453,6 +484,49 @@ export async function createFrameRenderer(page: DocPage, size: PageDims, ctx: Lo
   const layers: Layer[] = []
   const pageRect: Rect = { x: 0, y: 0, w: size.width, h: size.height }
   const reach: Rect = { x: -size.width * OFF_PAGE_MARGIN, y: -size.height * OFF_PAGE_MARGIN, w: size.width * (1 + 2 * OFF_PAGE_MARGIN), h: size.height * (1 + 2 * OFF_PAGE_MARGIN) }
+  const gifs = new Map<string, GifFrameSource>()
+  const gifLayers: { targets: GifTarget[]; holder: StaticCanvas }[] = []
+  const getGif = (src: string | undefined): GifFrameSource | null => {
+    if (!src) return null
+    const asset = options.gifs?.get(src)
+    if (!asset) return null
+    const source = gifs.get(src) ?? new GifFrameSource(asset)
+    gifs.set(src, source)
+    return source
+  }
+  const gifTargets = (object: FabricObject, targets: GifTarget[], src?: string): void => {
+    if (!object.visible) return
+    if (object instanceof Group) object.getObjects().forEach((child) => gifTargets(child, targets))
+    const source = getGif(src ?? asDory(object).docSrc)
+    if (object instanceof FabricImage && source) {
+      const natural = object.getOriginalSize()
+      targets.push(gifTarget(source, natural.width, natural.height, (surface) => {
+        if (object._originalElement !== surface) object.setElement(surface, { width: object.width, height: object.height })
+        else if (object.filters.length) {
+          object.removeTexture(object.cacheKey)
+          object.applyFilters()
+        }
+        for (let image: FabricObject | undefined = object; image; image = image.group) image.set('dirty', true)
+      }))
+    } else if (object.fill instanceof Pattern && object.fill.source instanceof HTMLImageElement && source) {
+      const pattern = object.fill
+      const element = pattern.source as HTMLImageElement
+      targets.push(gifTarget(source, element.naturalWidth, element.naturalHeight, (surface) => {
+        pattern.source = surface
+        object.set('dirty', true)
+      }))
+    }
+  }
+  const backgroundTargets: GifTarget[] = []
+  if (background && page.background.type === 'image') gifTargets(background.object, backgroundTargets, page.background.src)
+  if (background && backgroundTargets.length) {
+    const held = holdTile(background.object, pageRect, m)
+    if (held) {
+      held.holder.backgroundColor = background.color
+      layers.push({ kind: 'static', tile: held.placed })
+      gifLayers.push({ targets: backgroundTargets, holder: held.holder })
+    }
+  }
 
   let run: FabricObject[] = []
   const flushRun = (first: boolean): void => {
@@ -461,7 +535,7 @@ export async function createFrameRenderer(page: DocPage, size: PageDims, ctx: Lo
     if (!first) {
       region = intersect(unionRect(run.map((o) => boundsOf(o, shadowPad(o)))), pageRect)
     }
-    const tile = region.w > 0 && region.h > 0 ? placeTile(run, first ? background : null, region, m) : null
+    const tile = region.w > 0 && region.h > 0 ? placeTile(run, first && !backgroundTargets.length ? background : null, region, m) : null
     if (tile) layers.push({ kind: 'static', tile })
     else for (const o of run) o.dispose()
     run = []
@@ -470,7 +544,9 @@ export async function createFrameRenderer(page: DocPage, size: PageDims, ctx: Lo
   objects.forEach((obj, i) => {
     const doc = docs[i]
     const clip = options.media ? readClip(doc) : null
-    if (!isAnimated(doc) && !clip) {
+    const targets: GifTarget[] = []
+    if (!clip) gifTargets(obj, targets)
+    if (!isAnimated(doc) && !clip && !targets.length) {
       run.push(obj)
       return
     }
@@ -496,6 +572,16 @@ export async function createFrameRenderer(page: DocPage, size: PageDims, ctx: Lo
       const share = [url, clip.speed, clip.startMs, clip.trimStartMs, clip.trimEndMs, clip.loop].join('|')
       const source = media({ url, speed: clip.speed, share }, () => options.onMediaFrame?.())
       layers.push({ kind: 'animated', object: doc, box, tile: held.placed, units: new Map(), clip: clipPart(obj, held.holder, clip, source) })
+      return
+    }
+    if (targets.length) {
+      const held = region.w > 0 && region.h > 0 ? holdTile(obj, region, m) : null
+      if (!held) {
+        obj.dispose()
+        return
+      }
+      gifLayers.push({ targets, holder: held.holder })
+      layers.push({ kind: 'animated', object: doc, box, tile: held.placed, units: new Map() })
       return
     }
     const tile = region.w > 0 && region.h > 0 ? placeTile([obj], null, region, m) : null
@@ -530,6 +616,7 @@ export async function createFrameRenderer(page: DocPage, size: PageDims, ctx: Lo
       if (disposed) return canvas
       let moved = false
       for (const layer of clipLayers) moved = updateClip(layer, tMs) || moved
+      for (const layer of gifLayers) moved = paintGifs(layer.targets, layer.holder) || moved
       const samples = animated.map((layer) => {
         const sample = sampleObject(layer.object, tMs, size, layer.box)
         // A split part of a clip stands aside outside its own time, so the part before or after it shows.
@@ -548,8 +635,11 @@ export async function createFrameRenderer(page: DocPage, size: PageDims, ctx: Lo
       return canvas
     },
     async prepare(tMs: number): Promise<void> {
-      if (disposed || parts.length === 0) return
-      await Promise.all(parts.map((part) => part.source.ready(clipTimeAt(part.spec, tMs))))
+      if (disposed) return
+      await Promise.all([
+        ...parts.map((part) => part.source.ready(clipTimeAt(part.spec, tMs))),
+        ...[...gifs.values()].map((gif) => gif.seek(tMs)),
+      ])
     },
     setMediaClock(playing: boolean, rate: number): void {
       for (const part of parts) part.source.setClock(playing, rate)
@@ -564,6 +654,10 @@ export async function createFrameRenderer(page: DocPage, size: PageDims, ctx: Lo
         part.source.dispose()
         void part.holder.dispose()
       }
+      for (const layer of gifLayers) void layer.holder.dispose()
+      for (const gif of gifs.values()) gif.dispose()
+      gifLayers.length = 0
+      gifs.clear()
       parts.length = 0
       clipLayers.length = 0
       layers.length = 0

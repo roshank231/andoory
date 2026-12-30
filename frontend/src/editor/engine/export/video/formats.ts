@@ -23,6 +23,7 @@ async function runVideo(format: VideoFormat, ctx: ExportContext): Promise<Export
     document: ctx.document,
     pages: ctx.pages,
     options,
+    gifs: ctx.gifs,
     title: ctx.title,
     signal: ctx.signal,
     onProgress: (progress) => ctx.onProgress(progress.fraction, 'rendering'),

@@ -4,16 +4,16 @@ The [README](../../README.md#build-the-apk) has the SDK requirements and build c
 
 The Android build uses Vite’s `android` mode. Capacitor bundles `frontend/dist-android` into the application. Its WebView stays on the bundled origin and uses the existing guest design database and Fabric editor. The web build continues to use its web routes and Django services.
 
-Android picks the save location through the Storage Access Framework. The filesystem plugin stages the export in private cache, then the native activity copies the file to the chosen location. Users can cancel the picker or choose a local folder or a provider installed on their device.
+The filesystem plugin stages exports in private cache. Quick export publishes the file to Android’s Downloads collection on Android 10 or later. The full export workflow uses the Storage Access Framework. Quick export uses that picker too on Android 7 through 9.
 
-The social size picker bundles selected entries from `backend/data/size_presets.json`, including the same safe zones and export suggestions. Animated image playback uses WebView’s `ImageDecoder` on live pages. The original GIF remains in the project. Static rendering and the separate video export pipeline use the still image.
+The social size picker bundles selected entries from `backend/data/size_presets.json`, including the same safe zones and export suggestions. The original GIF remains in the project. Live playback and the motion exporter use WebView’s `ImageDecoder`. Quick export picks GIF for animated images within GIF’s duration limit and adjusts resolution to the canvas size and estimated file size.
 
 ## Smoke check
 
 1. Launch the APK and put the emulator offline. Open **Social media sizes**, choose a platform, and confirm the editor opens at the listed dimensions.
-2. Add a shape and drag it while unselected. Drag from blank space on and off the artboard to pan. Start a pinch with one finger over the shape and confirm it keeps its position. Upload an animated GIF through **Images**, add it to the page, and confirm it plays there.
+2. Drag across an unselected object and confirm the canvas pans. Tap the object, then drag it and check the gap guide against an adjacent object. Pinch over text and images and confirm their positions are unchanged. Hold the font-size plus and minus buttons and check that the steps speed up and stop on release.
 3. Return to **My designs** and open the saved design. Force-stop and relaunch the app, then check that the design is still there.
-4. Tap **Download** and pick **PNG**. Cancel the picker once, then try again and save into **Downloads**. Open the PNG.
+4. Add an animated GIF. Open **Download → Quick export** and verify the suggested dimensions and format. Confirm the finished file in Downloads plays the animation and the editor only shows a small preview.
 5. Use **Menu → Export project backup**. Return to **My designs**, select **Restore project**, and open the exported `.doory` file.
 
 Increment Android’s `versionCode` and `versionName` in `frontend/android/app/build.gradle` for each release. Tag the private repository after a smoke check and attach the APK and change notes to the corresponding GitHub release.

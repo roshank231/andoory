@@ -36,6 +36,9 @@ export interface ZoomAnchor {
   /** A pinch can also move the anchor to a new midpoint. */
   targetClientX?: number
   targetClientY?: number
+  pageId?: string
+  pageX?: number
+  pageY?: number
 }
 
 export class ViewApi {

@@ -9,9 +9,10 @@ Grab the APK from [Releases](https://github.com/roshank231/doory-android/release
 ## Create and edit
 
 - Start with a square, story, landscape, or custom-size canvas. Open **Social media sizes** for presets across 16 platforms.
-- Use the bottom toolbar to add text, shapes, and images. Animated GIFs play on the canvas. Swipe either toolbar to see more controls.
-- Drag objects with one finger. Drag an empty part of the canvas or the surrounding workspace to pan, and use two fingers to zoom. The zoom menu can fit and recenter the page.
-- Open **Download** to save artwork with Android’s file picker. Use **Menu → Export project backup** to save an editable `.doory` file, then **Restore project** on the home screen to open it again.
+- Use the bottom toolbar to add text, shapes, and images. Swipe either toolbar to see more controls. Hold a size button to step faster, and watch the distance guides as you move or resize an object.
+- Tap an object to select it for editing and dragging. Drag from an unselected object or blank space to pan, and use two fingers to zoom. The zoom menu can fit and recenter the page.
+- Open **Download → Quick export** to save a high-quality copy straight to Downloads on Android 10 and later. Animated GIFs play on the canvas and stay animated in motion exports. **All formats and options** opens the full export controls and file picker.
+- Use **Menu → Export project backup** to save an editable `.doory` file, then **Restore project** on the home screen to open it again.
 
 Designs autosave to the app’s local storage. Cloud accounts, live collaboration, the hosted template and asset catalogs, and server-side rendering are outside this initial release. Export a project backup before uninstalling or clearing app data.
 

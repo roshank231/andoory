@@ -1,6 +1,7 @@
 import { CircleCheck, Code, Copy, Download, Info } from 'lucide-react'
 import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useLocale } from '@/i18n/useLocale'
+import { ANDROID_BUILD } from '@/lib/android'
 import { getLocale } from '@/i18n/locale'
 import { useSizePresets } from '@/lib/sizePresets'
 import { usePersistedState } from '@/lib/usePersistedState'
@@ -9,6 +10,8 @@ import { safeMultiplier } from '../engine/render'
 import { DEFAULT_EXPORT_OPTIONS, type ExportOptions, type ExportStage, type QualityPreset, exportFilename, exportFormats, exportPageFilename, pageFilename, parsePageRange, sanitizeFilename } from '../engine/export/registry'
 import { type PageSelection, copyPageAsPng, downloadFiles, pickPages, runExport } from '../engine/export/exporter'
 import { designPreset, loadLastExport, optimizesByDefault, saveLastExport } from '../engine/export/choices'
+import { bestMotionChoice } from '../engine/export/quickChoice'
+import { useExportGifs } from '../hooks/useExportGifs'
 import { FILENAME_STYLES, type FilenameStyle, unixNow } from '../engine/export/filenames'
 import { pageMultiplier } from '../engine/export/formats'
 import { RASTER_MIME, type RasterFormat, hasAlpha, isLossy, serverConverts } from '../engine/export/raster'
@@ -67,14 +70,14 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
   const editor = useEditor()
   useLocale()
   const allFormats = useSyncExternalStore(exportFormats.subscribe, exportFormats.getSnapshot)
-  const formats = allFormats.filter((f) => !f.available || f.available(editor))
+  const available = allFormats.filter((f) => !f.available || f.available(editor))
   const doc = useEditorState((s) => s.doc)
   const catalogue = useSizePresets()
   const preset = useMemo(() => designPreset(editor), [editor, catalogue, doc]) // eslint-disable-line react-hooks/exhaustive-deps
   const purposes = purposesFor(editor, preset)
   // `openDialog('download', { format: 'mp4' })` starts on that format (the Share menu's "Video").
   const [start] = useState(() => startingPoint(editor, props?.format, purposes))
-  const [formatId, setFormatId] = useState(() => (formats.some((f) => f.id === start.formatId) ? start.formatId : (formats[0]?.id ?? 'png')))
+  const [formatId, setFormatId] = useState(() => (available.some((f) => f.id === start.formatId) ? start.formatId : (available[0]?.id ?? 'png')))
   const [options, setOptions] = useState<ExportOptions>(() => ({ optimizer: editor.adapter.imageOptimize?.default ?? editor.adapter.imageOptimize?.optimizers[0]?.id, ...start.options }))
   const [purpose, setPurpose] = useState<string | null>(start.purpose)
   const [print, setPrint] = useState<PrintSettings>(() => loadPrintSettings(editor.designId))
@@ -97,7 +100,6 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
   /** Video formats: where the section draws its buttons, and whether a video is being made or shown (the choices above are held still). */
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null)
   const [videoLocked, setVideoLocked] = useState(false)
-  const format = formats.find((f) => f.id === formatId) ?? formats[0]
   const total = doc.pages.length
   const pageRange = useMemo(() => (scope === 'range' ? parsePageRange(range, total) : null), [scope, range, total])
   const rangeInvalid = scope === 'range' && pageRange === null
@@ -113,6 +115,10 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
   const activePageId = useEditorState((s) => s.activePageId)
   // The pages that will be exported, in document order.
   const chosenPages = useMemo(() => (rangeInvalid ? [] : pickPages(doc, activePageId, selected)), [doc, activePageId, selected, rangeInvalid])
+  const scan = useExportGifs(editor, doc, ANDROID_BUILD)
+  const motion = ANDROID_BUILD ? bestMotionChoice(doc, chosenPages, scan?.gifs ?? new Map()) : null
+  const formats = motion ? available.filter((f) => f.controls.video) : available
+  const format = formats.find((f) => f.id === formatId) ?? formats.find((f) => f.id === motion?.formatId) ?? formats[0]
   const chosen = chosenPages.map(({ page }) => getPageSize(doc, page.id))
   const size = chosen[0] ?? editor.pageSizeOf(editor.state.activePageId)
   const mixed = chosen.some((s) => !sameSize(s, size))
@@ -363,9 +369,9 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
       }
     >
       <div className={dl.side}>
-        <fieldset className={dl.plain} disabled={videoLocked} style={videoLocked ? { opacity: 0.6 } : undefined}>
+        {!motion ? <fieldset className={dl.plain} disabled={videoLocked} style={videoLocked ? { opacity: 0.6 } : undefined}>
           <PurposeCards purposes={purposes} value={purpose} onPick={pickPurpose} />
-        </fieldset>
+        </fieldset> : null}
 
         <FormatPicker
           pictures={formats.filter((f) => f.controls.optimize)}
@@ -436,7 +442,7 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
         ) : null}
 
         {video ? <AudioCredits /> : null}
-        {video && format ? <LazyVideoSection format={format.id as VideoFormat} pages={chosenPages} rangeInvalid={rangeInvalid} footer={footerSlot} onLockChange={setVideoLocked} /> : null}
+        {video && format ? <LazyVideoSection format={format.id as VideoFormat} pages={chosenPages} gifs={scan?.gifs} rangeInvalid={rangeInvalid} footer={footerSlot} onLockChange={setVideoLocked} /> : null}
 
         <div inert={videoLocked} style={videoLocked ? { opacity: 0.6 } : undefined}>
           <MoreSettings open={moreOpen} onToggle={() => setMoreOpen((o) => !o)} summary={moreSummary.join(', ')}>

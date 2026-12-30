@@ -127,6 +127,31 @@ function overlapsOnAxis(a: Rect, b: Rect, axis: 'x' | 'y'): boolean {
   return axis === 'x' ? a.top < rectBottom(b) && rectBottom(a) > b.top : a.left < rectRight(b) && rectRight(a) > b.left
 }
 
+/** With just two objects there is no existing gap to match. Show their actual distance along the shared span. */
+function nearestGap(moving: Rect, others: readonly Rect[], axis: 'x' | 'y'): SpacingHint | null {
+  const start = (r: Rect) => axis === 'x' ? r.left : r.top
+  const end = (r: Rect) => axis === 'x' ? rectRight(r) : rectBottom(r)
+  let nearest: SpacingHint | null = null
+  for (const other of others) {
+    if (!overlapsOnAxis(moving, other, axis)) continue
+    const [from, to] = start(other) < start(moving) ? [end(other), start(moving)] : [end(moving), start(other)]
+    const gap = to - from
+    if (gap <= 0.5 || (nearest && nearest.gap <= gap)) continue
+    const at = axis === 'x'
+      ? (Math.max(moving.top, other.top) + Math.min(rectBottom(moving), rectBottom(other))) / 2
+      : (Math.max(moving.left, other.left) + Math.min(rectRight(moving), rectRight(other))) / 2
+    nearest = { axis, gap, segments: [{ from, to, at }] }
+  }
+  return nearest
+}
+
+export function measureObjectGaps(moving: Rect, others: readonly Rect[]): SpacingHint[] {
+  return (['x', 'y'] as const).flatMap((axis) => {
+    const gap = nearestGap(moving, others, axis)
+    return gap ? [gap] : []
+  })
+}
+
 /**
  * Finds a position of `moving` that makes the gap to its left/right (or top/bottom) neighbours equal
  * to a gap that already exists between two other objects, or equal on both sides.
@@ -191,6 +216,7 @@ export interface SnapOptions {
   /** When false the result never moves anything (Alt/Cmd held, or snapping disabled). */
   enabled?: boolean
   spacing?: boolean
+  measureGaps?: boolean
 }
 
 export function computeSnap(moving: Rect, others: readonly Rect[], page: Rect, options: SnapOptions = {}): SnapResult {
@@ -218,6 +244,11 @@ export function computeSnap(moving: Rect, others: readonly Rect[], page: Rect, o
         dy = s.delta
         spacing.push(...s.hints)
       }
+    }
+  }
+  if (options.measureGaps) {
+    for (const gap of measureObjectGaps({ ...moving, left: moving.left + dx, top: moving.top + dy }, others)) {
+      if (!spacing.some((hint) => hint.axis === gap.axis)) spacing.push(gap)
     }
   }
   return { dx, dy, guides, spacing }

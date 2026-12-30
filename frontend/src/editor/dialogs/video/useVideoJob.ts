@@ -3,6 +3,7 @@ import type { DocPage } from '@/types/document'
 import type { EditorEngine } from '../../engine/editor'
 import { hostOf } from '../../engine/export/video/formats'
 import type { VideoOptions } from '../../engine/export/video/options'
+import type { GifAssets } from '../../engine/export/video/gifSource'
 import type { VideoProgress, VideoResult } from '../../engine/export/video/types'
 import { t } from '../../strings'
 import { type VideoFailure, describeVideoFailure } from './failure'
@@ -16,6 +17,7 @@ export type JobState =
 export interface StartInput {
   pages: { page: DocPage; index: number }[]
   options: VideoOptions
+  gifs?: GifAssets
 }
 
 /**
@@ -54,6 +56,7 @@ export function useVideoJob(editor: EditorEngine) {
           document: editor.state.doc,
           pages: input.pages,
           options: input.options,
+          gifs: input.gifs,
           title: editor.state.title,
           signal: controller.signal,
           onProgress: (progress) => setState((current) => (current.phase === 'working' ? { phase: 'working', progress } : current)),
