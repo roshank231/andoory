@@ -3,10 +3,16 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { selectAndroidSocialPresets } from './scripts/androidSocial.ts'
 
 const API_TARGET = process.env.VITE_API_PROXY ?? 'http://localhost:8000'
 
 export default defineConfig(({ mode }) => ({
+  define: {
+    __DOORY_ANDROID_SOCIAL_PRESETS__: mode === 'android'
+      ? JSON.stringify(selectAndroidSocialPresets(JSON.parse(readFileSync(new URL('../backend/data/size_presets.json', import.meta.url), 'utf8'))))
+      : 'null',
+  },
   plugins: [
     react(),
     mode === 'android' && {

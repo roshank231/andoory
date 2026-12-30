@@ -17,11 +17,13 @@ import { FollowBadge } from '../chrome/FollowBadge'
 import { PagesPill } from './PagesPill'
 import { LazyTimelinePreview } from './TimelineLoader'
 import { ZoomControls } from './ZoomControls'
+import { bindAndroidGestures } from './androidGestures'
 import { usePresenceTracking } from './usePresenceTracking'
 import styles from './Workspace.module.css'
 
 /** 32 px around the page; the per-page header only exists once there are several pages. */
-const metricsFor = (pages: number): StackMetrics => ({ ...DEFAULT_METRICS, padding: ANDROID_BUILD ? 16 : 32, header: pages > 1 ? DEFAULT_METRICS.header : 0 })
+const metricsFor = (pages: number, padding: number): StackMetrics => ({ ...DEFAULT_METRICS, padding, header: pages > 1 ? DEFAULT_METRICS.header : 0 })
+const TOUCH_GUTTER = 64
 const BLEED = 56
 const OVERSCAN = 360
 /** Pages this many viewport heights from the visible area (above and below) get their picture prepared in the background. */
@@ -75,11 +77,15 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
   const panning = spaceDown || tool === 'hand'
   usePresenceTracking(scrollRef, artboards)
 
-  const metrics = useMemo(() => metricsFor(doc.pages.length), [doc.pages.length])
+  const padding = ANDROID_BUILD
+    ? TOUCH_GUTTER + (pageIds.length === 1 ? Math.max(0, (viewport.height - activeSize.height * zoom) / 2) : 0)
+    : 32
+  const metrics = useMemo(() => metricsFor(doc.pages.length, padding), [doc.pages.length, padding])
   const layout = useMemo(
     () => computeStack(doc.pages.map((p) => ({ id: p.id, ...pageSize(doc, p) })), zoom, metrics),
     [doc, zoom, metrics],
   )
+  const layoutViewportWidth = viewport.width + (ANDROID_BUILD ? TOUCH_GUTTER * 2 : 0)
   /** Scrolls caused by commands (add page, go to page) must not re-activate other pages on the way. */
   const quietUntil = useRef(0)
   const layoutRef = useLatest(layout)
@@ -93,7 +99,13 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
     const slot = pending ? layoutRef.current.slots.find((s) => s.id === pending.id) : undefined
     if (!pending || !el || !slot) return
     pendingScroll.current = null
-    el.scrollTo({ top: Math.max(0, slot.top - 24), behavior: pending.behavior })
+    if (ANDROID_BUILD) {
+      el.scrollTo({
+        left: (el.scrollWidth - el.clientWidth) / 2,
+        top: slot.artboardTop - Math.max(16, (el.clientHeight - slot.height) / 2),
+        behavior: pending.behavior,
+      })
+    } else el.scrollTo({ top: Math.max(0, slot.top - 24), behavior: pending.behavior })
   }, [layoutRef])
 
   const registerArtboard = useCallback((id: string, el: HTMLDivElement | null) => {
@@ -226,14 +238,17 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
     const rect = scroller.getBoundingClientRect()
     const cx = anchor ? anchor.clientX - rect.left : rect.width / 2
     const cy = anchor ? anchor.clientY - rect.top : rect.height / 2
+    const targetX = anchor?.targetClientX === undefined ? cx : anchor.targetClientX - rect.left
+    const targetY = anchor?.targetClientY === undefined ? cy : anchor.targetClientY - rect.top
     const yOld = scrolled.top + cy
     const slot = before.layout.slots.find((s) => yOld >= s.artboardTop && yOld <= s.bottom) ?? before.layout.slots.find((s) => s.bottom >= yOld) ?? before.layout.slots[before.layout.slots.length - 1]
     const ratio = zoom / before.zoom
     if (slot) {
       const next = layout.slots.find((s) => s.id === slot.id)
       if (next) {
-        const within = Math.min(slot.height, Math.max(0, yOld - slot.artboardTop))
-        scroller.scrollTop = Math.max(0, next.artboardTop + within * ratio - cy)
+        const relativeY = yOld - slot.artboardTop
+        const within = ANDROID_BUILD ? relativeY : Math.min(slot.height, Math.max(0, relativeY))
+        scroller.scrollTop = Math.max(0, next.artboardTop + within * ratio - targetY)
       }
     }
     // Horizontal: keep the artboard-relative x of the anchor.
@@ -241,9 +256,10 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
     if (art) {
       const a = art.getBoundingClientRect()
       const artLeftNow = a.left - rect.left + scroller.scrollLeft
-      const oldArtLeft = slot ? slotLeft(before.layout, slot, rect.width) : 0
-      const xWithin = Math.min(slot?.width ?? 0, Math.max(0, scrolled.left + cx - oldArtLeft))
-      scroller.scrollLeft = Math.max(0, artLeftNow + xWithin * ratio - cx)
+      const oldArtLeft = slot ? slotLeft(before.layout, slot, rect.width + (ANDROID_BUILD ? TOUCH_GUTTER * 2 : 0)) : 0
+      const relativeX = scrolled.left + cx - oldArtLeft
+      const xWithin = ANDROID_BUILD ? relativeX : Math.min(slot?.width ?? 0, Math.max(0, relativeX))
+      scroller.scrollLeft = Math.max(0, artLeftNow + xWithin * ratio - targetX)
     }
     lastScroll.current = { top: scroller.scrollTop, left: scroller.scrollLeft }
     windows.current.clear()
@@ -308,7 +324,12 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
     return () => scroller.removeEventListener('wheel', onWheel)
   }, [editor])
 
-  // Pan (space / hand tool / middle mouse) and two-finger pinch.
+  useEffect(() => {
+    const scroller = scrollRef.current
+    if (ANDROID_BUILD && scroller) return bindAndroidGestures(scroller, editor)
+  }, [editor])
+
+  // Pan (space / hand tool / middle mouse) and two-finger pinch on the web.
   useEffect(() => {
     const scroller = scrollRef.current
     if (!scroller) return
@@ -317,6 +338,7 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
     let pinch: { dist: number; zoom: number } | null = null
 
     const down = (e: PointerEvent): void => {
+      if (ANDROID_BUILD && e.pointerType === 'touch') return
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()]
@@ -326,14 +348,12 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
         return
       }
       const handTool = editor.state.ui.spaceDown || editor.state.ui.tool === 'hand'
-      const background = !(e.target instanceof Element) || e.target.hasAttribute('data-workspace-bg') || e.target === scroller
-      if (e.button === 1 || (e.button === 0 && (handTool || (ANDROID_BUILD && e.pointerType === 'touch' && background)))) {
+      if (e.button === 1 || (handTool && e.button === 0)) {
         e.preventDefault()
         e.stopPropagation()
         pan = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, id: e.pointerId }
         scroller.setPointerCapture(e.pointerId)
         scroller.classList.add(styles.grabbing)
-        if (!handTool && e.pointerType === 'touch') editor.clearSelection()
       }
     }
     const move = (e: PointerEvent): void => {
@@ -465,7 +485,7 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
           if (e.target === e.currentTarget) e.preventDefault()
         }}
       >
-        <div className={styles.content} data-workspace-bg style={{ minWidth: `max(100%, ${layout.contentWidth}px)`, paddingTop: metrics.padding, paddingBottom: metrics.padding }}>
+        <div className={styles.content} data-workspace-bg style={{ minWidth: `max(100%, ${Math.max(layoutViewportWidth, layout.contentWidth)}px)`, paddingTop: metrics.padding, paddingBottom: metrics.padding }}>
           {doc.pages.map((page, index) => {
             const slot = layout.slots[index]
             return (

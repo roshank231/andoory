@@ -8,9 +8,9 @@ Grab the APK from [Releases](https://github.com/roshank231/doory-android/release
 
 ## Create and edit
 
-- Start with a square, story, landscape, or custom-size canvas.
-- Use the bottom toolbar to add text, shapes, and your own images. Swipe either toolbar to see more controls.
-- Tap to select, drag to move, and pinch to zoom. Use the zoom menu to fit the page back on screen.
+- Start with a square, story, landscape, or custom-size canvas. Open **Social media sizes** for presets across 16 platforms.
+- Use the bottom toolbar to add text, shapes, and images. Animated GIFs play on the canvas. Swipe either toolbar to see more controls.
+- Drag objects with one finger. Drag an empty part of the canvas or the surrounding workspace to pan, and use two fingers to zoom. The zoom menu can fit and recenter the page.
 - Open **Download** to save artwork with Android’s file picker. Use **Menu → Export project backup** to save an editable `.doory` file, then **Restore project** on the home screen to open it again.
 
 Designs autosave to the app’s local storage. Cloud accounts, live collaboration, the hosted template and asset catalogs, and server-side rendering are outside this initial release. Export a project backup before uninstalling or clearing app data.

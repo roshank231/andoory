@@ -9,6 +9,7 @@
     "build:android": "tsc -b && vite build --mode android --outDir dist-android",
     "android:sync": "npm run build:android && cap sync android",
     "android:open": "cap open android",
+    "e2e:android": "playwright test -c playwright.android.config.ts",
     "bundle:report": "node scripts/bundleReport.mjs",
     "bundle:check": "node scripts/bundleReport.mjs --check",
     "preview": "vite preview",

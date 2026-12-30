@@ -19,9 +19,11 @@ import {
   type TPointerEventInfo,
 } from 'fabric'
 import type { SafeZone } from '@/lib/sizePresets'
+import { ANDROID_BUILD } from '@/lib/android'
 import type { DocObject, DocPage, PageGuide } from '@/types/document'
 import type { PageSize } from './docOps'
 import { DragLayerCache } from './dragCache'
+import { AnimatedImages } from './animatedImages'
 import { TableEditing } from './tableEditing'
 import { DoryTable } from './objects/DoryTable'
 import { type Rect, rectsIntersect } from './geometry'
@@ -146,6 +148,7 @@ export function objectRect(o: FabricObject): Rect {
 }
 
 export class PageCanvas {
+  private readonly animatedImages: AnimatedImages | null
   readonly canvas: Canvas
   readonly tableEditing: TableEditing
   readonly pageId: string
@@ -201,13 +204,15 @@ export class PageCanvas {
       renderOnAddRemove: false,
       stopContextMenu: true,
       fireRightClick: true,
-      allowTouchScrolling: true,
+      enablePointerEvents: ANDROID_BUILD,
+      allowTouchScrolling: !ANDROID_BUILD,
       uniformScaling: true,
       selectionKey: 'shiftKey',
       containerClass: 'doory-canvas',
       // Handles are drawn after the page clip, so the ones that hang past the page stay visible.
       controlsAboveOverlay: true,
     })
+    this.animatedImages = ANDROID_BUILD ? new AnimatedImages(this.canvas) : null
     this.dragCache = new DragLayerCache(this.canvas)
     this.tableEditing = new TableEditing(this.canvas, host, this.pageId)
     const wrapper = this.canvas.wrapperEl
@@ -859,7 +864,10 @@ export class PageCanvas {
     on('mouse:move', (e) => this.onMouseMove(e as TPointerEventInfo<MouseEvent>))
     on('mouse:up', (e) => this.onMouseUp(e as TPointerEventInfo<MouseEvent>))
     on('mouse:dblclick', (e) => this.onDoubleClick(e as TPointerEventInfo<MouseEvent>))
-    on('after:render', () => this.drawOverlay())
+    on('after:render', () => {
+      this.animatedImages?.sync()
+      this.drawOverlay()
+    })
 
     on('object:added', (e) => {
       ensureId(e.target)
@@ -899,6 +907,20 @@ export class PageCanvas {
   }
 
   private placeholderClick: { id: string; x: number; y: number } | null = null
+
+  /** Release Fabric's document listeners before a second finger takes over the workspace. */
+  finishTouch(last: PointerEvent): void {
+    this.textDrag = null
+    this.placeholderClick = null
+    this.gridCellPress = null
+    this.canvas._onMouseUp(new PointerEvent('pointerup', {
+      pointerId: last.pointerId,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: last.clientX,
+      clientY: last.clientY,
+    }))
+  }
 
   private onMouseMove(e: TPointerEventInfo<MouseEvent>): void {
     this.tableEditing.pointerMove(e)
@@ -1478,6 +1500,7 @@ export class PageCanvas {
     for (const off of this.cleanups) off()
     this.cleanups = []
     this.dragCache.end()
+    this.animatedImages?.dispose()
     // Fabric puts the original <canvas> back where its wrapper was; remove both so nothing lingers in the host.
     const lower = this.canvas.lowerCanvasEl
     const wrapper = this.canvas.wrapperEl

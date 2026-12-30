@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react'
+import { LayoutGrid, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { LocalDesignsStrip } from '@/features/landing/LocalDesignsStrip'
 import { createUrl } from '@/features/presets'
@@ -35,9 +35,14 @@ export default function AndroidHomePage() {
             </Link>
           ))}
         </div>
-        <Link className={styles.custom} to="/custom">
-          <Plus size={19} aria-hidden="true" /> {msg('Custom size')}
-        </Link>
+        <div className={styles.actions}>
+          <Link className={styles.custom} to="/social">
+            <LayoutGrid size={19} aria-hidden="true" /> {msg('Social media sizes')}
+          </Link>
+          <Link className={styles.custom} to="/custom">
+            <Plus size={19} aria-hidden="true" /> {msg('Custom size')}
+          </Link>
+        </div>
       </section>
       <LocalDesignsStrip />
     </main>

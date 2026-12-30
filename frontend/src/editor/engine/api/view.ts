@@ -33,6 +33,9 @@ export interface ZoomAnchor {
   /** Client coordinates of the point that should stay put while zooming. */
   clientX: number
   clientY: number
+  /** A pinch can also move the anchor to a new midpoint. */
+  targetClientX?: number
+  targetClientY?: number
 }
 
 export class ViewApi {
@@ -85,6 +88,7 @@ export class ViewApi {
     const page = this.engine.pageSizeOf(this.engine.state.activePageId)
     const zoom = fitZoomForPages(size, page, widestPage(doc), mode, ANDROID_BUILD ? 20 : undefined)
     this.engine.store.setState({ zoom, zoomMode: mode })
+    if (ANDROID_BUILD) this.controller?.scrollToPage(this.engine.state.activePageId, 'instant')
   }
 
   /** Recomputes the zoom while a fit mode is active (viewport or page size changed). */

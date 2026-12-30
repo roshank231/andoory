@@ -2,9 +2,16 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { ANDROID_BUILD } from '@/lib/android'
 import { http } from '@/lib/api/client'
 import { BUILTIN_PRESET_TREE } from './builtin'
-import { buildCatalogue, type SizePresetCatalogue } from './catalogue'
+import { buildCatalogue, type PresetTreeGroup, type SizePresetCatalogue } from './catalogue'
 
-export const BUILTIN_CATALOGUE = buildCatalogue(BUILTIN_PRESET_TREE) as SizePresetCatalogue
+declare const __DOORY_ANDROID_SOCIAL_PRESETS__: PresetTreeGroup | null
+
+const androidSocial = ANDROID_BUILD ? __DOORY_ANDROID_SOCIAL_PRESETS__ : null
+const builtin = androidSocial
+  ? { ...BUILTIN_PRESET_TREE, groups: BUILTIN_PRESET_TREE.groups.map((group) => group.slug === 'social' ? androidSocial : group) }
+  : BUILTIN_PRESET_TREE
+
+export const BUILTIN_CATALOGUE = buildCatalogue(builtin) as SizePresetCatalogue
 
 /** How long a page that needs the catalogue (`/create?preset=…`) waits for it before using the built-in one. */
 const WAIT_MS = 4000
