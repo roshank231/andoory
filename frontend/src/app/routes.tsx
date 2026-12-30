@@ -45,7 +45,6 @@ function localizedView(render: () => React.ReactNode) {
 
 const AndroidHomePage = lazy(() => import('@/pages/AndroidHomePage'))
 const AndroidCustomSizePage = lazy(() => import('@/pages/AndroidCustomSizePage'))
-const AndroidSocialSizesPage = lazy(() => import('@/pages/AndroidSocialSizesPage'))
 
 const androidRoutes: RouteObject[] = [
   {
@@ -54,7 +53,7 @@ const androidRoutes: RouteObject[] = [
     children: [
       { index: true, element: localizedView(() => page(<AndroidHomePage />)) },
       { path: 'custom', element: localizedView(() => page(<AndroidCustomSizePage />)) },
-      { path: 'social', element: localizedView(() => page(<AndroidSocialSizesPage />)) },
+      { path: 'social', element: <Navigate to="/" replace /> },
       { path: 'create', element: localizedView(() => page(<CreatePage />)) },
       { path: 'local/:localId', element: localizedView(() => page(<LocalEditorPage />)) },
       { path: '*', element: <Navigate to="/" replace /> },

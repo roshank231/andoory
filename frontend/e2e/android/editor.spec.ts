@@ -26,29 +26,60 @@ const gif = Buffer.from('R0lGODlhDAAMAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwE
 
 async function openSquare(page: Page) {
   await page.goto('/')
-  await page.getByRole('link', { name: /Square/ }).tap()
+  await createSquare(page)
+}
+
+async function createSquare(page: Page) {
+  await page.getByRole('button', { name: 'Custom design' }).tap()
+  const custom = page.getByRole('dialog', { name: 'Custom design' })
+  await custom.getByRole('button', { name: /^Square/ }).tap()
+  await custom.getByRole('button', { name: 'Create design' }).tap()
   await expect(page.locator('canvas.upper-canvas')).toBeVisible()
 }
 
 test('creates a design at the recommended offline social size', async ({ page }) => {
   await page.route('**/api/v1/**', (route) => route.abort())
   await page.goto('/')
-  await page.getByRole('link', { name: 'Social media sizes' }).tap()
+  await expect(page.getByRole('heading', { name: 'Social media sizes' })).toBeVisible()
+  await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
+  expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBe(await page.locator('html').evaluate((root) => root.clientWidth))
+  const mascot = page.getByRole('img', { name: 'Doory wearing an Android mascot onesie' })
+  await expect(mascot).toBeVisible()
+  await expect.poll(() => mascot.evaluate((image: HTMLImageElement) => image.naturalHeight)).toBe(160)
+  const formats = page.getByRole('list', { name: 'Instagram' }).getByRole('link')
+  await expect(formats).toHaveCount(3)
+  await page.getByRole('button', { name: 'All 6 sizes' }).tap()
+  await expect(formats).toHaveCount(6)
+  await page.getByRole('button', { name: 'Fewer sizes' }).tap()
+  await expect(formats).toHaveCount(3)
   const wheel = page.getByRole('group', { name: 'Platform' })
+  const centered = async (platform: string) => {
+    await expect.poll(() => wheel.evaluate((view, slug) => {
+      const selected = view.querySelector(`[data-platform="${slug}"][data-distance="0"]`)
+      if (!selected) return Number.POSITIVE_INFINITY
+      const outer = view.getBoundingClientRect()
+      const inner = selected.getBoundingClientRect()
+      return Math.abs(inner.x + inner.width / 2 - outer.x - outer.width / 2)
+    }, platform)).toBeLessThan(6)
+  }
+  const tapNearby = async (platform: string, distance: number) => {
+    const tile = wheel.locator(`[data-platform="${platform}"][data-distance="${distance}"]`)
+    const box = (await tile.boundingBox())!
+    // Read its onscreen position without auto-scrolling the looping track to a different copy.
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+  }
   await expect(wheel.getByRole('button')).toHaveCount(16)
   await expect(page.getByRole('heading', { name: 'Instagram' })).toBeVisible()
   await wheel.getByRole('button', { name: 'Instagram' }).press('ArrowLeft')
   await expect(page.getByRole('heading', { name: 'Mastodon' })).toBeVisible()
-  await wheel.locator('[data-platform="instagram"][data-distance="1"]').tap()
+  await centered('mastodon')
+  await tapNearby('instagram', 1)
   await expect(page.getByRole('heading', { name: 'Instagram' })).toBeVisible()
-  await wheel.locator('[data-platform="youtube"][data-distance="2"]').tap()
+  await centered('instagram')
+  await tapNearby('youtube', 2)
   await expect(page.getByRole('heading', { name: 'YouTube' })).toBeVisible()
-  const track = await wheel.boundingBox()
-  await expect.poll(async () => {
-    const middle = (await wheel.locator('[data-distance="0"]').boundingBox())!
-    return Math.abs((middle.x + middle.width / 2) - (track!.x + track!.width / 2))
-  }).toBeLessThan(6)
-  await expect(page.getByRole('link', { name: 'Custom size' })).toBeVisible()
+  await centered('youtube')
+  await expect(page.getByRole('button', { name: 'Custom design' })).toBeVisible()
   await page.getByRole('link', { name: /3840 × 2160/ }).tap()
   await expect.poll(() => page.evaluate(() => {
     const engine = window.__doory_collab?.engine
@@ -64,7 +95,13 @@ test('persists dark mode and keeps category menus usable on a narrow phone', asy
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(theme).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('link', { name: /Square/ }).tap()
+  await page.getByRole('button', { name: 'Custom design' }).tap()
+  const custom = page.getByRole('dialog', { name: 'Custom design' })
+  await custom.getByRole('button', { name: /^Story/ }).tap()
+  await expect(custom.getByRole('textbox', { name: 'Height' })).toHaveValue('1920')
+  await custom.getByRole('button', { name: /^Square/ }).tap()
+  await expect(custom.getByRole('textbox', { name: 'Height' })).toHaveValue('1080')
+  await custom.getByRole('button', { name: 'Create design' }).tap()
   const top = page.getByTestId('ed-topbar')
   await expect(top).toHaveAttribute('data-compact', 'true')
   expect(await top.evaluate((bar) => bar.scrollWidth)).toBeLessThanOrEqual(320)
@@ -101,29 +138,35 @@ test('long-presses a local design to rename, duplicate, pin, and confirm deletio
     await card(title).scrollIntoViewIfNeeded()
     const box = (await card(title).boundingBox())!
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] })
-    const dialog = page.getByRole('dialog', { name: title, exact: true })
-    await expect(dialog).toBeVisible()
-    await dialog.locator('..').dispatchEvent('mousedown', { bubbles: true })
+    const menu = page.getByRole('menu', { name: title, exact: true })
+    await expect(menu).toBeVisible()
+    await menu.dispatchEvent('mousedown', { bubbles: true })
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect(dialog).toBeVisible()
-    return dialog
+    await expect(menu).toBeVisible()
+    await expect(page.locator('[data-doory-modal]')).toHaveCount(0)
+    const popup = (await menu.boundingBox())!
+    const viewport = page.viewportSize()!
+    expect(popup.width).toBeLessThanOrEqual(185)
+    expect(popup.y + popup.height).toBeLessThanOrEqual(viewport.height)
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
+    return menu
   }
-  await (await openActions('Untitled design')).getByRole('button', { name: 'Rename', exact: true }).tap()
+  await (await openActions('Untitled design')).getByRole('menuitem', { name: 'Rename', exact: true }).tap()
   await page.getByRole('textbox', { name: 'Design name' }).fill('Weekend poster')
   await page.getByRole('button', { name: 'Save', exact: true }).tap()
   await expect(card('Weekend poster')).toBeVisible()
-  await (await openActions('Weekend poster')).getByRole('button', { name: 'Duplicate', exact: true }).tap()
+  await (await openActions('Weekend poster')).getByRole('menuitem', { name: 'Duplicate', exact: true }).tap()
   await expect(card('Weekend poster copy')).toBeVisible()
   await expect(section.getByRole('link').first()).toContainText('Weekend poster copy')
-  await (await openActions('Weekend poster')).getByRole('button', { name: 'Pin', exact: true }).tap()
+  await (await openActions('Weekend poster')).getByRole('menuitem', { name: 'Pin', exact: true }).tap()
   await expect(section.locator('[data-pinned]')).toHaveCount(1)
   await page.reload()
   await expect(section.getByRole('link').first()).toHaveText(/Weekend poster(?! copy)/)
-  await (await openActions('Weekend poster copy')).getByRole('button', { name: 'Delete', exact: true }).tap()
+  await (await openActions('Weekend poster copy')).getByRole('menuitem', { name: 'Delete', exact: true }).tap()
   const confirmation = page.getByRole('alertdialog')
   await confirmation.getByRole('button', { name: 'Cancel', exact: true }).tap()
   await expect(card('Weekend poster copy')).toBeVisible()
-  await (await openActions('Weekend poster copy')).getByRole('button', { name: 'Delete', exact: true }).tap()
+  await (await openActions('Weekend poster copy')).getByRole('menuitem', { name: 'Delete', exact: true }).tap()
   await confirmation.getByRole('button', { name: 'Delete design' }).tap()
   await expect(card('Weekend poster copy')).toHaveCount(0)
   await expect(card('Weekend poster')).toBeVisible()

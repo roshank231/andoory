@@ -1,6 +1,7 @@
 import { cloneElement, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode, type Ref } from 'react'
 import { cx } from '@/lib/cx'
 import { FloatingPanel } from './FloatingPanel'
+import { useControllableState } from './hooks'
 import type { Placement } from './position'
 import styles from './Menu.module.css'
 
@@ -19,19 +20,22 @@ export interface MenuTriggerProps {
   ref: Ref<HTMLElement>
 }
 
-export interface MenuProps {
-  trigger: ReactElement<Partial<MenuTriggerProps>>
+export type MenuProps = {
   label: string
   children: ReactNode
   placement?: Placement
   className?: string
-}
+} & (
+  | { trigger: ReactElement<Partial<MenuTriggerProps>>; anchor?: never; open?: never; onOpenChange?: never }
+  | { trigger?: never; anchor: HTMLElement; open: boolean; onOpenChange(open: boolean): void }
+)
 
 const ITEM_SELECTOR = '[role="menuitem"]:not([aria-disabled="true"]), [role="menuitemcheckbox"]:not([aria-disabled="true"]), [role="menuitemradio"]:not([aria-disabled="true"])'
 
-export function Menu({ trigger, label, children, placement = 'bottom-start', className }: MenuProps) {
-  const [open, setOpen] = useState(false)
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null)
+export function Menu({ trigger, anchor: externalAnchor, open: controlledOpen, onOpenChange, label, children, placement = 'bottom-start', className }: MenuProps) {
+  const [open, setOpen] = useControllableState(controlledOpen, false, onOpenChange)
+  const [triggerAnchor, setTriggerAnchor] = useState<HTMLElement | null>(null)
+  const anchor = externalAnchor ?? triggerAnchor
   const panelRef = useRef<HTMLDivElement>(null)
   const typeahead = useRef({ text: '', timer: 0 })
   const id = useId()
@@ -44,7 +48,7 @@ export function Menu({ trigger, label, children, placement = 'bottom-start', cla
       setOpen(false)
       if (options?.restoreFocus !== false) anchor?.focus({ preventScroll: true })
     },
-    [anchor],
+    [anchor, setOpen],
   )
 
   useEffect(() => {
@@ -108,7 +112,7 @@ export function Menu({ trigger, label, children, placement = 'bottom-start', cla
 
   return (
     <MenuContext.Provider value={{ close }}>
-      {cloneElement(trigger, {
+      {trigger ? cloneElement(trigger, {
         'aria-haspopup': 'menu',
         'aria-expanded': open,
         'aria-controls': open ? id : undefined,
@@ -117,8 +121,8 @@ export function Menu({ trigger, label, children, placement = 'bottom-start', cla
           setOpen(!open)
         },
         onKeyDown: onTriggerKeyDown,
-        ref: setAnchor,
-      })}
+        ref: setTriggerAnchor,
+      }) : null}
       <FloatingPanel
         ref={panelRef}
         open={open}

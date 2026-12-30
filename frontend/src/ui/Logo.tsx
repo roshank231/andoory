@@ -4,8 +4,7 @@ import { cx } from '@/lib/cx'
 import styles from './Logo.module.css'
 
 export interface LogoProps {
-  /** `mark` renders only the icon. */
-  variant?: 'full' | 'mark'
+  variant?: 'full' | 'mark' | 'word'
   height?: number
   className?: string
   title?: string
@@ -20,8 +19,8 @@ export function Logo({ variant = 'full', height = 28, className, title = 'Doory'
       role="img"
       aria-label={title}
     >
-      <img className={styles.mark} src={bunnyMark} alt="" width={height} height={height} draggable={false} />
-      {variant === 'full' ? (
+      {variant !== 'word' ? <img className={styles.mark} src={bunnyMark} alt="" width={height} height={height} draggable={false} /> : null}
+      {variant !== 'mark' ? (
         <span className={styles.word} aria-hidden="true">
           Doory
         </span>

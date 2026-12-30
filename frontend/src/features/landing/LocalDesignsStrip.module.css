@@ -235,22 +235,34 @@
   }
 }
 :global([data-android]) .section {
-  padding-bottom: 24px;
+  padding-bottom: 12px;
 }
 
 :global([data-android]) .panel {
   position: relative;
-  padding: 16px;
+  padding: 12px;
 }
 
 :global([data-android]) .grid {
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 22px 12px;
-  margin-top: 22px;
+  gap: 10px;
+  margin-top: 12px;
 }
 
 :global([data-android]) .headerRow {
   padding-inline-end: 50px;
+}
+
+:global([data-android]) .header {
+  gap: 2px;
+}
+
+:global([data-android]) .heading {
+  font-size: 1.35rem;
+}
+
+:global([data-android]) .lead {
+  font-size: var(--text-xs);
 }
 
 .restoreIcon {
@@ -261,54 +273,99 @@
 }
 
 :global([data-android]) .card {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
-  box-shadow: 0 0 0 1px var(--color-border), var(--shadow-md);
+  box-shadow: none;
+  transform: none;
 }
 
-:global([data-android]) .card[data-pinned] {
-  box-shadow: 0 0 0 1px var(--accent-lilac), var(--shadow-md);
+:global([data-android]) .card::before {
+  display: none;
+}
+
+:global([data-android]) .card[data-pinned],
+:global([data-android]) .card[data-actions-open] {
+  border-color: var(--accent-lilac);
+}
+
+:global([data-android]) .thumb {
+  max-height: 112px;
+  margin-bottom: 3px;
+}
+
+:global([data-android]) .title {
+  font: 800 var(--text-sm) / 1.25 var(--font-sans);
+}
+
+:global([data-android]) .meta {
+  font: 650 var(--text-xs) / 1.3 var(--font-sans);
 }
 
 :global([data-android]) .link {
   touch-action: pan-y;
   user-select: none;
+  -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-:global([data-android]) .card:active {
-  transform: rotate(0) scale(0.98);
+:global([data-android]) .link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--accent-lilac) 23%, transparent), transparent 75%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-out);
 }
 
-.designActions {
-  display: grid;
-  gap: 3px;
+:global([data-android]) .card:has(.link[data-holding]) {
+  animation: cardLilt 450ms var(--ease-out) both;
 }
 
-.designActions button {
-  display: flex;
-  min-height: 48px;
-  align-items: center;
-  gap: 12px;
-  padding: 0 12px;
-  border-radius: var(--radius-md);
-  color: var(--color-text);
-  text-align: start;
-  font-weight: 700;
-  transition: background var(--duration-fast);
+:global([data-android]) .link[data-holding]::after {
+  opacity: 1;
 }
 
-.designActions button:is(:hover, :active, :focus-visible) {
-  background: var(--color-brand-soft);
+@keyframes cardLilt {
+  0% { transform: none; }
+  28% { transform: translateY(1px) rotate(-0.6deg) scale(0.982); }
+  72% { transform: translateY(-2px) rotate(0.45deg) scale(1.016); }
+  100% { transform: translateY(-1px) scale(1.006); }
 }
 
-.designActions .dangerAction {
-  margin-top: 5px;
-  border-top: 1px solid var(--color-border);
-  border-start-start-radius: 0;
-  border-start-end-radius: 0;
-  color: var(--color-danger);
+.designActions[role='menu'] {
+  width: min(11rem, calc(100vw - 16px));
+  min-width: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: none;
 }
 
-.designActions .dangerAction:is(:hover, :active, :focus-visible) {
-  background: var(--color-danger-soft);
+.designActions [role='presentation'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.designActions [role='menuitem'] {
+  min-height: 44px;
+  padding-block: 4px;
+  font-weight: 750;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.designActions [role='menuitem']:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent-lilac);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global([data-android]) .card:has(.link[data-holding]) {
+    animation: none;
+  }
 }

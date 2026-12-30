@@ -11,10 +11,11 @@ const parseNumber = (raw: string): number => Number.parseFloat(raw.replace(',', 
 export interface CustomSizeFormProps {
   onSubmit(size: { width: number; height: number; unit: CustomUnit }): void
   submitLabel?: string
+  suggestions?: readonly { label: string; width: number; height: number }[]
 }
 
 /** Width × height in px / mm / cm / in with an aspect-ratio lock. Values are validated against 1–20 000 px. */
-export function CustomSizeForm({ onSubmit, submitLabel = 'Create design' }: CustomSizeFormProps) {
+export function CustomSizeForm({ onSubmit, submitLabel = 'Create design', suggestions }: CustomSizeFormProps) {
   const [unit, setUnit] = useState<CustomUnit>('px')
   const [width, setWidth] = useState('1080')
   const [height, setHeight] = useState('1080')
@@ -70,8 +71,20 @@ export function CustomSizeForm({ onSubmit, submitLabel = 'Create design' }: Cust
   const preview = parseCustomSize({ width, height, unit })
 
   return (
-    <form className={styles.form} onSubmit={submit} noValidate aria-label={msg("Custom size")}>
+    <form className={styles.form} data-compact={suggestions ? true : undefined} onSubmit={submit} noValidate aria-label={msg("Custom size")}>
       <div className={styles.fields}>
+        {suggestions ? <div className={styles.suggestions}>
+          {suggestions.map(({ label, width: w, height: h }) => (
+            <Button key={label} type="button" variant="secondary" onClick={() => {
+              setUnit('px')
+              setWidth(String(w))
+              setHeight(String(h))
+              setLocked(false)
+              setRatio(null)
+              setError(null)
+            }}><span>{label}<small>{w} × {h}</small></span></Button>
+          ))}
+        </div> : null}
         <div className={styles.row}>
           <Input label={msg("Width")} inputMode="decimal" value={width} onChange={(event) => changeDimension('width', event.target.value)} error={error?.field === 'width' ? error.message : undefined} />
           <IconButton
@@ -87,10 +100,10 @@ export function CustomSizeForm({ onSubmit, submitLabel = 'Create design' }: Cust
         <p className={styles.hint}>{maxHint}</p>
         <Button type="submit">{submitLabel}</Button>
       </div>
-      <figure className={styles.preview} aria-label={msg("Preview")}>
+      {!suggestions ? <figure className={styles.preview} aria-label={msg("Preview")}>
         {preview.ok ? <PresetShape preset={preview} size={140} /> : null}
         <figcaption>{preview.ok ? `${width} × ${height} ${unit}` : 'Enter a width and a height'}</figcaption>
-      </figure>
+      </figure> : null}
     </form>
   )
 }

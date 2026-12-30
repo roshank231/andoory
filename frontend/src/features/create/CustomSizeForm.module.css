@@ -50,6 +50,26 @@
   color: var(--color-text-muted);
 }
 
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  width: 100%;
+}
+
+.suggestions button {
+  min-height: 48px;
+  padding: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.suggestions small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
 @media (min-width: 760px) {
   .form {
     grid-template-columns: minmax(0, 1fr) 13rem;
@@ -64,4 +84,16 @@
   .row > :last-child {
     grid-column: auto;
   }
+}
+
+.form[data-compact] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.form[data-compact] .row {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.form[data-compact] .row > :last-child {
+  grid-column: 1 / -1;
 }

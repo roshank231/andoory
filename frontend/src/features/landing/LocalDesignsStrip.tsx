@@ -11,24 +11,29 @@ import { importLocalProject } from '@/lib/local/projectArchive'
 import { formatRelative } from '@/lib/time'
 import { touchFeedback } from '@/lib/touchFeedback'
 import { useBlobUrl } from '@/lib/useBlobUrl'
-import { Button, ConfirmDialog, Dialog, IconButton, Input, Thumbnail, useToast } from '@/ui'
+import { Button, ConfirmDialog, Dialog, IconButton, Input, Menu, MenuItem, MenuLabel, MenuSeparator, Thumbnail, useToast } from '@/ui'
 import styles from './LocalDesignsStrip.module.css'
 
-function LocalCard({ design, onDelete, onActions }: { design: LocalDesignSummary; onDelete(design: LocalDesignSummary): void; onActions(design: LocalDesignSummary): void }) {
+function LocalCard({ design, onDelete, onActions, actionsOpen }: { design: LocalDesignSummary; onDelete(design: LocalDesignSummary): void; onActions(design: LocalDesignSummary, anchor: HTMLElement): void; actionsOpen: boolean }) {
   const url = useBlobUrl(design.thumbnail)
   const title = design.title || 'Untitled design'
   const press = useRef<{ x: number; y: number; timer: number } | null>(null)
+  const link = useRef<HTMLAnchorElement>(null)
   const ignoreClick = useRef(false)
   const releaseGuard = useRef<(() => void) | null>(null)
   const cancelPress = (): void => {
     if (press.current) window.clearTimeout(press.current.timer)
     press.current = null
+    link.current?.removeAttribute('data-holding')
   }
   useEffect(() => () => { cancelPress(); releaseGuard.current?.() }, [])
   const showActions = (fromHold = false): void => {
     cancelPress()
-    if (ignoreClick.current) return
+    const anchor = link.current
+    if (ignoreClick.current || !anchor) return
     ignoreClick.current = true
+    const selection = window.getSelection()
+    if (selection?.anchorNode && anchor.contains(selection.anchorNode)) selection.removeAllRanges()
     if (fromHold) {
       // WebView may send mouse events on touch release, after the dialog has appeared under the finger.
       const releaseEvents = ['mousedown', 'mouseup', 'click'] as const
@@ -50,17 +55,18 @@ function LocalCard({ design, onDelete, onActions }: { design: LocalDesignSummary
       document.addEventListener('keydown', clear, true)
     }
     touchFeedback(true)
-    onActions(design)
+    onActions(design, anchor)
   }
   return (
-    <li className={styles.card} data-pinned={design.pinnedAt !== undefined || undefined}>
-      <Link to={`/local/${design.id}`} className={styles.link} {...(ANDROID_BUILD ? {
+    <li className={styles.card} data-pinned={design.pinnedAt !== undefined || undefined} data-actions-open={actionsOpen || undefined}>
+      <Link ref={link} to={`/local/${design.id}`} className={styles.link} {...(ANDROID_BUILD ? {
         'aria-keyshortcuts': 'Shift+F10 ContextMenu',
         onPointerDown: (event: React.PointerEvent) => {
           if (!event.isPrimary) return
           ignoreClick.current = false
           if (event.button !== 0) return
           cancelPress()
+          event.currentTarget.setAttribute('data-holding', '')
           press.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(() => showActions(true), 480) }
         },
         onPointerMove: (event: React.PointerEvent) => {
@@ -138,7 +144,8 @@ export function LocalDesignsStrip() {
   const { toast } = useToast()
   const [designs, setDesigns] = useState<LocalDesignSummary[]>([])
   const [pending, setPending] = useState<LocalDesignSummary | null>(null)
-  const [actions, setActions] = useState<LocalDesignSummary | null>(null)
+  const [actionMenu, setActionMenu] = useState<{ design: LocalDesignSummary; anchor: HTMLElement } | null>(null)
+  const actions = actionMenu?.design
   const [renaming, setRenaming] = useState<LocalDesignSummary | null>(null)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -215,34 +222,34 @@ export function LocalDesignsStrip() {
         </div>
         {designs.length ? <ul className={styles.grid}>
           {designs.map((design) => (
-            <LocalCard key={design.id} design={design} onDelete={setPending} onActions={setActions} />
+            <LocalCard key={design.id} design={design} onDelete={setPending} actionsOpen={actions?.id === design.id}
+              onActions={(selected, anchor) => setActionMenu({ design: selected, anchor })} />
           ))}
         </ul> : null}
       </div>
-      {actions ? (
-        <Dialog open size="sm" title={actions.title || msg('Untitled design')} onClose={() => setActions(null)} dismissible={!busy}>
-          <div className={styles.designActions}>
-            <button type="button" disabled={busy} onClick={async () => {
-              const title = msg('{title} copy', { title: actions.title || msg('Untitled design') })
-              if (await change(() => localRepository.duplicateDesign(actions.id, title), msg('Design duplicated'))) setActions(null)
-            }}><Copy size={18} aria-hidden="true" /> {msg('Duplicate')}</button>
-            <button type="button" disabled={busy} onClick={() => {
-              touchFeedback()
-              setName(actions.title)
-              setRenaming(actions)
-              setActions(null)
-            }}><PencilLine size={18} aria-hidden="true" /> {msg('Rename')}</button>
-            <button type="button" disabled={busy} onClick={async () => {
-              const pinned = actions.pinnedAt === undefined
-              if (await change(() => localRepository.setDesignPinned(actions.id, pinned), pinned ? msg('Design pinned') : msg('Design unpinned'))) setActions(null)
-            }}>{actions.pinnedAt !== undefined ? <PinOff size={18} aria-hidden="true" /> : <Pin size={18} aria-hidden="true" />} {actions.pinnedAt !== undefined ? msg('Unpin') : msg('Pin')}</button>
-            <button type="button" className={styles.dangerAction} disabled={busy} onClick={() => {
-              touchFeedback()
-              setPending(actions)
-              setActions(null)
-            }}><Trash2 size={18} aria-hidden="true" /> {msg('Delete')}</button>
-          </div>
-        </Dialog>
+      {actionMenu && actions ? (
+        <Menu open anchor={actionMenu.anchor} placement="top-start" label={actions.title || msg('Untitled design')}
+          className={styles.designActions} onOpenChange={() => setActionMenu(null)}>
+          <MenuLabel>{actions.title || msg('Untitled design')}</MenuLabel>
+          <MenuItem disabled={busy} icon={<Copy size={16} />} onSelect={() => {
+            const title = msg('{title} copy', { title: actions.title || msg('Untitled design') })
+            void change(() => localRepository.duplicateDesign(actions.id, title), msg('Design duplicated'))
+          }}>{msg('Duplicate')}</MenuItem>
+          <MenuItem disabled={busy} icon={<PencilLine size={16} />} onSelect={() => {
+            touchFeedback()
+            setName(actions.title)
+            setRenaming(actions)
+          }}>{msg('Rename')}</MenuItem>
+          <MenuItem disabled={busy} icon={actions.pinnedAt !== undefined ? <PinOff size={16} /> : <Pin size={16} />} onSelect={() => {
+            const pinned = actions.pinnedAt === undefined
+            void change(() => localRepository.setDesignPinned(actions.id, pinned), pinned ? msg('Design pinned') : msg('Design unpinned'))
+          }}>{actions.pinnedAt !== undefined ? msg('Unpin') : msg('Pin')}</MenuItem>
+          <MenuSeparator />
+          <MenuItem danger disabled={busy} icon={<Trash2 size={16} />} onSelect={() => {
+            touchFeedback()
+            setPending(actions)
+          }}>{msg('Delete')}</MenuItem>
+        </Menu>
       ) : null}
       {renaming ? (
         <Dialog open size="sm" title={msg('Rename design')} onClose={() => setRenaming(null)} dismissible={!busy} initialFocusRef={nameInput}
