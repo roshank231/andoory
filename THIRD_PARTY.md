@@ -16,6 +16,8 @@ CC-BY, CC-BY-SA, CC-BY-NC, custom or "free for ..." terms) needs a recorded deci
 | [licenses/exceptions.json](licenses/exceptions.json) | The decisions below in machine-readable form, corrections of wrong package metadata, and the one-line purpose of every direct dependency |
 | [licenses/audit.py](licenses/audit.py) | Produces the generated files and checks this one |
 
+The Android social size wheel bundles selected [Simple Icons 16.42.0](https://www.npmjs.com/package/simple-icons/v/16.42.0) SVG assets under [CC0-1.0](licenses/simple-icons-CC0-1.0.txt). The marks identify their respective platforms.
+
 ## Keeping this file correct
 
 ```bash

@@ -189,6 +189,20 @@
   gap: 0;
 }
 
+:global([data-android]) .menus {
+  gap: 0;
+  margin-inline: 0;
+}
+
+:global([data-android]) .bar[data-compact] .history {
+  display: none;
+}
+
+:global([data-android]) .menuBtn:active {
+  background: var(--ed-accent-glow);
+  transform: scale(0.94);
+}
+
 :global([data-android]) .menuIcon,
 :global([data-android]) .history button,
 :global([data-android]) .share {

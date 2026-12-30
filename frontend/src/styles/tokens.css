@@ -2,7 +2,7 @@
  * Doory design tokens — the lilac theme: a soft lavender page, ink-brown lines and pastel accents taken from the
  * Doory bunny.
  * Components must use these variables and never hard-code colours.
- * There is one light theme, with a high-contrast variant (the `data-contrast='more'` block at the end).
+ * Android also offers a dark palette. Contrast preferences adjust either palette.
  */
 :root {
   /* Brand — violet scale */
@@ -156,6 +156,56 @@
   /* One shadow, so the `inset var(--focus-ring)` rings keep working. */
   --focus-ring: 0 0 0 3px var(--violet-800);
   --shadow-artboard: 0 0 0 1px var(--color-border-strong), 0 2px 6px rgb(60 40 110 / 0.12);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #efe6f6;
+  --paper: #201922;
+  --color-brand: #ddc8f6;
+  --color-brand-hover: #ecd9ff;
+  --color-brand-active: #cec0f0;
+  --color-brand-soft: #3c304d;
+  --color-brand-soft-hover: #514062;
+  --color-on-brand: #24192e;
+  --color-cta: var(--color-brand);
+  --color-cta-hover: var(--color-brand-hover);
+  --color-on-cta: var(--color-on-brand);
+  --color-cta-shadow: #695381;
+  --color-bg: #1c1720;
+  --color-bg-subtle: #26202b;
+  --color-bg-muted: #342b3a;
+  --color-surface: #2a232f;
+  --color-surface-raised: #352c3d;
+  --color-canvas-workspace: #221c2b;
+  --color-border: #463950;
+  --color-border-strong: #6d5b77;
+  --color-checker: #4c4057;
+  --color-text: var(--ink);
+  --color-text-muted: #c4b4ce;
+  --color-text-subtle: #ad9bb8;
+  --color-overlay: rgb(12 8 17 / 0.72);
+  --accent-lilac: #c0aaff;
+  --selection-color: #b9a0ff;
+  --guide-color: #ffa0c8;
+  --color-success: #90e6aa;
+  --color-success-soft: #233a32;
+  --color-warning: #ffcc83;
+  --color-warning-soft: #493623;
+  --color-danger: #ffafb8;
+  --color-danger-soft: #512d38;
+  --color-info: #a8caff;
+  --color-info-soft: #283751;
+  --focus-ring: 0 0 0 3px rgb(195 169 255 / 0.65);
+  --shadow-lg: 0 16px 34px rgb(9 5 14 / 0.45);
+}
+
+:root[data-theme='dark'][data-contrast='more'] {
+  --color-text-muted: #e7d8f2;
+  --color-text-subtle: #d4c4df;
+  --color-border: #8b7698;
+  --color-border-strong: #a18bad;
+  --focus-ring: 0 0 0 3px #e9d6ff;
 }
 
 @media (prefers-reduced-motion: reduce) {

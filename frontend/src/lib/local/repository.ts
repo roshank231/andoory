@@ -88,8 +88,9 @@ export class LocalRepository {
         pageCount: design.document.pages.length,
         createdAt: design.createdAt,
         updatedAt: design.updatedAt,
+        pinnedAt: design.pinnedAt,
       }))
-      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.updatedAt - a.updatedAt)
   }
 
   async getDesign(id: string): Promise<LocalDesign | null> {
@@ -101,26 +102,44 @@ export class LocalRepository {
     return this.saveDesign({ id: newId(), title: input.title, document: input.document, thumbnail: input.thumbnail })
   }
 
-  /** Upsert. Keeps `createdAt` and any previous thumbnail when none is supplied. */
+  /** Upsert without dropping metadata owned by the design list. */
   async saveDesign(input: SaveLocalDesignInput): Promise<LocalDesign> {
-    const store = await this.store()
-    const existing = await store.getDesign(input.id)
     const now = Date.now()
-    const design: LocalDesign = {
+    const design = await this.updateDesign(input.id, (existing) => ({
       id: input.id,
       title: input.title,
       document: input.document,
       thumbnail: input.thumbnail ?? existing?.thumbnail,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
-    }
+      pinnedAt: existing?.pinnedAt,
+    }))
+    void this.requestPersistence()
+    return design!
+  }
+
+  async duplicateDesign(id: string, title: string): Promise<void> {
+    const now = Date.now()
+    await this.updateDesign(id, (existing) => existing && ({
+      ...existing, id: newId(), title, document: structuredClone(existing.document),
+      createdAt: now, updatedAt: now, pinnedAt: undefined,
+    }))
+  }
+
+  async renameDesign(id: string, title: string): Promise<void> {
+    await this.updateDesign(id, (existing) => existing && ({ ...existing, title, updatedAt: Date.now() }))
+  }
+
+  async setDesignPinned(id: string, pinned: boolean): Promise<void> {
+    await this.updateDesign(id, (existing) => existing && ({ ...existing, pinnedAt: pinned ? existing.pinnedAt ?? Date.now() : undefined }))
+  }
+
+  private async updateDesign(id: string, update: Parameters<LocalStore['updateDesign']>[1]): Promise<LocalDesign | undefined> {
     try {
-      await store.putDesign(design)
+      return await (await this.store()).updateDesign(id, update)
     } catch (error) {
       throw mapStorageError(error)
     }
-    void this.requestPersistence()
-    return design
   }
 
   /** Deletes the design and any uploaded image that no other local design still uses. */

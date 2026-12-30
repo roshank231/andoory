@@ -8,11 +8,13 @@ Grab the APK from [Releases](https://github.com/roshank231/doory-android/release
 
 ## Create and edit
 
-- Start with a square, story, landscape, or custom-size canvas. Open **Social media sizes** for presets across 16 platforms.
+- Start with a square, story, landscape, or custom-size canvas. Swipe the **Social media sizes** wheel to browse presets across 16 platforms. Use **Custom size** below the presets to enter your own dimensions.
+- Turn on **Dark mode** from the home screen or the editor’s **View** menu. The editor groups its top-bar actions under **File**, **Edit**, and **View**.
 - Use the bottom toolbar to add text, shapes, and images. Swipe either toolbar to see more controls. Hold a size button to step faster, and watch the distance guides as you move or resize an object.
 - Tap an object to select it for editing and dragging. Newly added images are already selected and can be dragged immediately. Drag from an unselected object or blank space to pan, and use two fingers to zoom.
 - Open **Download → Quick export** to save a high-quality copy straight to Downloads on Android 10 and later. The preview stays open until you close it and has an **Open folder** button. **All formats and options** plays animated GIFs in the preview for motion exports. Choose an image format to save a still.
-- Use **Menu → Export project backup** to save an editable `.doory` file, then **Restore project** on the home screen to open it again.
+- Touch and hold a card in **My designs** to duplicate, rename, pin, or delete it. Pinned designs appear first, followed by the most recently edited designs.
+- Use **File → Export project backup** to save an editable `.doory` file. Tap the **Restore project** icon in **My designs** to open it again.
 
 Designs autosave to the app’s local storage. Cloud accounts, live collaboration, the hosted template and asset catalogs, and server-side rendering are outside this initial release. Export a project backup before uninstalling or clearing app data.
 

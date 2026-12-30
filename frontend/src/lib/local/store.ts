@@ -4,7 +4,7 @@ import { LocalStorageError, LocalStorageFullError, type LocalAsset, type LocalDe
 export interface LocalStore {
   listDesigns(): Promise<LocalDesign[]>
   getDesign(id: string): Promise<LocalDesign | undefined>
-  putDesign(design: LocalDesign): Promise<void>
+  updateDesign(id: string, update: (existing: LocalDesign | undefined) => LocalDesign | undefined): Promise<LocalDesign | undefined>
   deleteDesign(id: string): Promise<void>
   listAssets(): Promise<LocalAsset[]>
   getAsset(id: string): Promise<LocalAsset | undefined>
@@ -91,7 +91,14 @@ export function createIndexedDbStore(db: IDBDatabase): LocalStore {
   return {
     listDesigns: () => readAll<LocalDesign>(DESIGNS),
     getDesign: (id) => readOne<LocalDesign>(DESIGNS, id),
-    putDesign: (design) => put(DESIGNS, design),
+    async updateDesign(id, update) {
+      const tx = db.transaction(DESIGNS, 'readwrite')
+      const designs = tx.objectStore(DESIGNS)
+      const next = update(await request<LocalDesign | undefined>(designs.get(id)))
+      if (next) designs.put(next)
+      await transactionDone(tx)
+      return next
+    },
     deleteDesign: (id) => remove(DESIGNS, id),
     listAssets: () => readAll<LocalAsset>(ASSETS),
     getAsset: (id) => readOne<LocalAsset>(ASSETS, id),
@@ -113,8 +120,10 @@ export function createMemoryStore(): LocalStore {
   return {
     listDesigns: async () => [...designs.values()],
     getDesign: async (id) => designs.get(id),
-    putDesign: async (design) => {
-      designs.set(design.id, design)
+    updateDesign: async (id, update) => {
+      const next = update(designs.get(id))
+      if (next) designs.set(next.id, next)
+      return next
     },
     deleteDesign: async (id) => {
       designs.delete(id)

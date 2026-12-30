@@ -45,17 +45,22 @@ export function Menu({ items, label, at, anchorRef, onClose, className }: MenuPr
   useLayoutEffect(() => {
     const panel = ref.current
     if (!panel) return
-    const r = panel.getBoundingClientRect()
-    let left = at?.x ?? 0
-    let top = at?.y ?? 0
-    if (anchorRef?.current) {
-      const a = anchorRef.current.getBoundingClientRect()
-      left = a.left
-      top = a.bottom + 6
+    const place = (): void => {
+      const r = panel.getBoundingClientRect()
+      let left = at?.x ?? 0
+      let top = at?.y ?? 0
+      if (anchorRef?.current) {
+        const a = anchorRef.current.getBoundingClientRect()
+        left = a.left
+        top = a.bottom + 6
+      }
+      left = Math.max(8, Math.min(left, window.innerWidth - r.width - 8))
+      top = Math.max(8, Math.min(top, window.innerHeight - r.height - 8))
+      setPos({ left, top })
     }
-    left = Math.max(8, Math.min(left, window.innerWidth - r.width - 8))
-    top = Math.max(8, Math.min(top, window.innerHeight - r.height - 8))
-    setPos({ left, top })
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
   }, [at, anchorRef, items.length])
 
   useEffect(() => {

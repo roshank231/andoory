@@ -1,36 +1,99 @@
 import { msg } from '@/i18n/catalog'
-import { ArchiveRestore, Trash2 } from 'lucide-react'
+import { ArchiveRestore, Copy, PencilLine, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { signupOpen } from '@/features/auth/siteAccess'
 import { Accent } from '@/features/marketing/PageIntro'
 import { ANDROID_BUILD } from '@/lib/android'
-import { deleteLocalDesign, listLocalDesigns, type LocalDesignSummary } from '@/lib/local'
+import { deleteLocalDesign, listLocalDesigns, localRepository, type LocalDesignSummary } from '@/lib/local'
 import { importLocalProject } from '@/lib/local/projectArchive'
 import { formatRelative } from '@/lib/time'
+import { touchFeedback } from '@/lib/touchFeedback'
 import { useBlobUrl } from '@/lib/useBlobUrl'
-import { Button, ConfirmDialog, Thumbnail, useToast } from '@/ui'
+import { Button, ConfirmDialog, Dialog, IconButton, Input, Thumbnail, useToast } from '@/ui'
 import styles from './LocalDesignsStrip.module.css'
 
-function LocalCard({ design, onDelete }: { design: LocalDesignSummary; onDelete(design: LocalDesignSummary): void }) {
+function LocalCard({ design, onDelete, onActions }: { design: LocalDesignSummary; onDelete(design: LocalDesignSummary): void; onActions(design: LocalDesignSummary): void }) {
   const url = useBlobUrl(design.thumbnail)
   const title = design.title || 'Untitled design'
+  const press = useRef<{ x: number; y: number; timer: number } | null>(null)
+  const ignoreClick = useRef(false)
+  const releaseGuard = useRef<(() => void) | null>(null)
+  const cancelPress = (): void => {
+    if (press.current) window.clearTimeout(press.current.timer)
+    press.current = null
+  }
+  useEffect(() => () => { cancelPress(); releaseGuard.current?.() }, [])
+  const showActions = (fromHold = false): void => {
+    cancelPress()
+    if (ignoreClick.current) return
+    ignoreClick.current = true
+    if (fromHold) {
+      // The modal can appear under the held finger. Consume its release click before any action receives it.
+      const clear = (): void => {
+        document.removeEventListener('click', swallow, true)
+        document.removeEventListener('pointerdown', clear, true)
+        releaseGuard.current = null
+      }
+      const swallow = (event: MouseEvent): void => {
+        if (event.detail === 0) return
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        clear()
+      }
+      releaseGuard.current?.()
+      releaseGuard.current = clear
+      document.addEventListener('click', swallow, true)
+      document.addEventListener('pointerdown', clear, true)
+    }
+    touchFeedback(true)
+    onActions(design)
+  }
   return (
-    <li className={styles.card}>
-      <Link to={`/local/${design.id}`} className={styles.link}>
+    <li className={styles.card} data-pinned={design.pinnedAt !== undefined || undefined}>
+      <Link to={`/local/${design.id}`} className={styles.link} {...(ANDROID_BUILD ? {
+        'aria-keyshortcuts': 'Shift+F10 ContextMenu',
+        onPointerDown: (event: React.PointerEvent) => {
+          if (!event.isPrimary) return
+          ignoreClick.current = false
+          if (event.button !== 0) return
+          cancelPress()
+          press.current = { x: event.clientX, y: event.clientY, timer: window.setTimeout(() => showActions(true), 480) }
+        },
+        onPointerMove: (event: React.PointerEvent) => {
+          if (press.current && Math.hypot(event.clientX - press.current.x, event.clientY - press.current.y) > 10) cancelPress()
+        },
+        onPointerUp: cancelPress,
+        onPointerCancel: cancelPress,
+        onPointerLeave: cancelPress,
+        onContextMenu: (event: React.MouseEvent) => { event.preventDefault(); showActions(press.current !== null) },
+        onDragStart: (event: React.DragEvent) => event.preventDefault(),
+        onClick: (event: React.MouseEvent) => {
+          if (ignoreClick.current && event.detail !== 0) event.preventDefault()
+        },
+        onKeyDown: (event: React.KeyboardEvent) => {
+          if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
+          event.preventDefault()
+          ignoreClick.current = false
+          showActions()
+        },
+      } : {})}>
         <Thumbnail src={url} alt={`${title} preview`} aspect={4 / 3} fit="contain" className={styles.thumb} />
-        <span className={styles.title}>{title}</span>
+        <span className={styles.titleRow}>
+          <span className={styles.title}>{title}</span>
+          {design.pinnedAt !== undefined ? <Pin size={14} className={styles.pin} aria-label={msg('Pinned')} /> : null}
+        </span>
         <span className={styles.meta}>{msg("edited ")}{formatRelative(design.updatedAt)}</span>
       </Link>
-      <button type="button" className={styles.delete} aria-label={`Delete ${title}`} title={msg("Delete")} onClick={() => onDelete(design)}>
+      {ANDROID_BUILD ? null : <button type="button" className={styles.delete} aria-label={`Delete ${title}`} title={msg("Delete")} onClick={() => onDelete(design)}>
         <Trash2 size={15} aria-hidden="true" />
-      </button>
+      </button>}
     </li>
   )
 }
 
-function RestoreProjectButton({ quiet = false }: { quiet?: boolean }) {
+function RestoreProjectButton({ quiet = false, iconOnly = false }: { quiet?: boolean; iconOnly?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -38,8 +101,9 @@ function RestoreProjectButton({ quiet = false }: { quiet?: boolean }) {
 
   return (
     <>
-      <Button variant={quiet ? 'ghost' : 'secondary'} size={quiet ? 'sm' : 'md'} loading={restoring} leftIcon={<ArchiveRestore size={17} aria-hidden="true" />} onClick={() => input.current?.click()}>
-        {msg("Restore project")}</Button>
+      {iconOnly ? <IconButton className={styles.restoreIcon} label={msg('Restore project')} title={msg('Restore project')} variant="secondary" disabled={restoring} aria-busy={restoring} icon={<ArchiveRestore size={19} aria-hidden="true" />} onClick={() => { touchFeedback(); input.current?.click() }} />
+        : <Button variant={quiet ? 'ghost' : 'secondary'} size={quiet ? 'sm' : 'md'} loading={restoring} leftIcon={<ArchiveRestore size={17} aria-hidden="true" />} onClick={() => input.current?.click()}>
+          {msg("Restore project")}</Button>}
       <input
         ref={input}
         type="file"
@@ -72,6 +136,11 @@ export function LocalDesignsStrip() {
   const { toast } = useToast()
   const [designs, setDesigns] = useState<LocalDesignSummary[]>([])
   const [pending, setPending] = useState<LocalDesignSummary | null>(null)
+  const [actions, setActions] = useState<LocalDesignSummary | null>(null)
+  const [renaming, setRenaming] = useState<LocalDesignSummary | null>(null)
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const nameInput = useRef<HTMLInputElement>(null)
 
   const refresh = useCallback(async () => {
     try {
@@ -90,6 +159,23 @@ export function LocalDesignsStrip() {
       active = false
     }
   }, [])
+
+  const change = async (work: () => Promise<void>, message: string): Promise<boolean> => {
+    if (busy) return false
+    setBusy(true)
+    touchFeedback()
+    try {
+      await work()
+      await refresh()
+      toast({ title: message, variant: 'success' })
+      return true
+    } catch {
+      toast({ title: msg('Couldn’t update the design'), description: msg('Please try again.'), variant: 'error' })
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
 
   if (designs.length === 0 && !ANDROID_BUILD) {
     return (
@@ -112,7 +198,7 @@ export function LocalDesignsStrip() {
             </h2>
             <p className={styles.lead}>
               {ANDROID_BUILD
-                ? designs.length ? msg('Saved on this device') : msg('Create a design or restore a Doory project.')
+                ? designs.length ? msg('Touch and hold a design for options.') : msg('Create a design or restore a Doory project.')
                 : msg("These designs are saved in this browser.")}
               {!ANDROID_BUILD && signupOpen(config) ? (
                 <>
@@ -123,31 +209,62 @@ export function LocalDesignsStrip() {
                 </>
               ) : null}</p>
           </header>
-          <RestoreProjectButton />
+          <RestoreProjectButton iconOnly={ANDROID_BUILD} />
         </div>
         {designs.length ? <ul className={styles.grid}>
           {designs.map((design) => (
-            <LocalCard key={design.id} design={design} onDelete={setPending} />
+            <LocalCard key={design.id} design={design} onDelete={setPending} onActions={setActions} />
           ))}
         </ul> : null}
       </div>
+      {actions ? (
+        <Dialog open size="sm" title={actions.title || msg('Untitled design')} onClose={() => setActions(null)} dismissible={!busy}>
+          <div className={styles.designActions}>
+            <button type="button" disabled={busy} onClick={async () => {
+              const title = msg('{title} copy', { title: actions.title || msg('Untitled design') })
+              if (await change(() => localRepository.duplicateDesign(actions.id, title), msg('Design duplicated'))) setActions(null)
+            }}><Copy size={18} aria-hidden="true" /> {msg('Duplicate')}</button>
+            <button type="button" disabled={busy} onClick={() => {
+              touchFeedback()
+              setName(actions.title)
+              setRenaming(actions)
+              setActions(null)
+            }}><PencilLine size={18} aria-hidden="true" /> {msg('Rename')}</button>
+            <button type="button" disabled={busy} onClick={async () => {
+              const pinned = actions.pinnedAt === undefined
+              if (await change(() => localRepository.setDesignPinned(actions.id, pinned), pinned ? msg('Design pinned') : msg('Design unpinned'))) setActions(null)
+            }}>{actions.pinnedAt !== undefined ? <PinOff size={18} aria-hidden="true" /> : <Pin size={18} aria-hidden="true" />} {actions.pinnedAt !== undefined ? msg('Unpin') : msg('Pin')}</button>
+            <button type="button" className={styles.dangerAction} disabled={busy} onClick={() => {
+              touchFeedback()
+              setPending(actions)
+              setActions(null)
+            }}><Trash2 size={18} aria-hidden="true" /> {msg('Delete')}</button>
+          </div>
+        </Dialog>
+      ) : null}
+      {renaming ? (
+        <Dialog open size="sm" title={msg('Rename design')} onClose={() => setRenaming(null)} dismissible={!busy} initialFocusRef={nameInput}
+          footer={<Button type="submit" form="rename-local-design" loading={busy} disabled={!name.trim()}>{msg('Save')}</Button>}>
+          <form id="rename-local-design" onSubmit={async (event) => {
+            event.preventDefault()
+            const title = name.trim()
+            if (title && await change(() => localRepository.renameDesign(renaming.id, title), msg('Design renamed'))) setRenaming(null)
+          }}>
+            <Input ref={nameInput} label={msg('Design name')} value={name} onChange={(event) => setName(event.target.value)} maxLength={160} />
+          </form>
+        </Dialog>
+      ) : null}
       <ConfirmDialog
         open={pending !== null}
         title={`Delete “${pending?.title || 'Untitled design'}”?`}
         description={ANDROID_BUILD ? msg('This removes the design from this device.') : msg("It’s stored only in this browser, so it can’t be recovered once deleted.")}
         confirmLabel="Delete design"
         tone="danger"
+        loading={busy}
         onCancel={() => setPending(null)}
         onConfirm={async () => {
           if (!pending) return
-          try {
-            await deleteLocalDesign(pending.id)
-            toast({ title: msg("Design deleted"), variant: 'success' })
-          } catch {
-            toast({ title: msg("Couldn’t delete the design"), description: msg("Please try again."), variant: 'error' })
-          }
-          setPending(null)
-          await refresh()
+          if (await change(() => deleteLocalDesign(pending.id), msg('Design deleted'))) setPending(null)
         }}
       />
     </section>

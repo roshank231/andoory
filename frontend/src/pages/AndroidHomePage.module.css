@@ -17,6 +17,13 @@
   font-size: var(--text-sm);
 }
 
+.headerActions {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .credit a {
   text-decoration: underline;
 }
@@ -104,6 +111,107 @@
 .formats {
   display: grid;
   gap: 8px;
+}
+
+.social {
+  max-width: 38rem;
+  margin-inline: auto;
+  padding-bottom: 24px;
+}
+
+.platformPicker {
+  min-width: 0;
+  padding: 2px 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+}
+
+.wheel {
+  --platform-slot: clamp(64px, 19vw, 82px);
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  mask-image: linear-gradient(to right, transparent, #000 10% 90%, transparent);
+}
+
+.wheelTrack {
+  display: flex;
+  width: max-content;
+  padding: 12px max(0px, calc((100% - var(--platform-slot)) / 2));
+}
+
+.platformIcon {
+  display: grid;
+  flex: 0 0 var(--platform-slot);
+  width: var(--platform-slot);
+  min-height: 62px;
+  place-items: center;
+  scroll-snap-align: center;
+  color: var(--color-text-muted);
+}
+
+.platformLogo,
+.platformMonogram {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  color: inherit;
+  transition: transform var(--duration-base) var(--ease-out), opacity var(--duration-fast), color var(--duration-fast);
+}
+
+.platformLogo {
+  background: currentColor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: 27px;
+}
+
+.platformMonogram {
+  font: 900 25px / 1 var(--font-sans);
+}
+
+.platformIcon[data-distance='0'] {
+  border-radius: var(--radius-lg);
+  background: var(--color-brand-soft);
+  color: var(--color-text);
+}
+
+.platformIcon[data-distance='0'] > span {
+  transform: scale(1.15);
+}
+
+.platformIcon[data-distance='1'] > span {
+  opacity: 0.66;
+}
+
+.platformIcon[data-distance='2'] > span {
+  opacity: 0.43;
+  transform: scale(0.92);
+}
+
+.platformIcon[data-distance='3'] > span {
+  opacity: 0.28;
+  transform: scale(0.86);
+}
+
+.platformIcon:active > span {
+  transform: scale(0.93);
+}
+
+.platformLabel {
+  margin: 0 8px 2px;
+  text-align: center;
+  font-size: var(--text-lg);
+}
+
+.customSocial {
+  justify-self: center;
+  background: var(--color-surface);
 }
 
 .format {

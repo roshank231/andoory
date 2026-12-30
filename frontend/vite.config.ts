@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => ({
           const source = readFileSync(new URL(`../${fileName}`, import.meta.url))
           this.emitFile({ type: 'asset', fileName, source })
         }
+        this.emitFile({ type: 'asset', fileName: 'licenses/simple-icons-CC0-1.0.txt', source: readFileSync(new URL('../licenses/simple-icons-CC0-1.0.txt', import.meta.url)) })
       },
     },
   ],

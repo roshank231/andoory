@@ -23,7 +23,7 @@ import { ToolRail } from './ToolRail'
 
 vi.mock('../engine/export/exporter', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../engine/export/exporter')>()),
-  downloadFiles: vi.fn(),
+  downloadFiles: vi.fn(async () => true),
   runExport: vi.fn(async () => [{ blob: new Blob(['x']), filename: 'Test.jpg' }]),
 }))
 

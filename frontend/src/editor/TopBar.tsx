@@ -1,8 +1,10 @@
-import { ChevronDown, Copy, Download, History, Menu as MenuIcon, Presentation, Share2, SlidersHorizontal, Users } from 'lucide-react'
+import { ChevronDown, Copy, Download, Eye, Folder, History, Menu as MenuIcon, Moon, PencilLine, Presentation, Share2, SlidersHorizontal, Users } from 'lucide-react'
 import { ANDROID_BUILD } from '@/lib/android'
+import { toggleAndroidTheme, useAndroidDarkMode } from '@/lib/androidTheme'
 import { msg } from '@/i18n/catalog'
 import { useContrast } from '@/lib/contrast'
 import { useSizePresets } from '@/lib/sizePresets'
+import { touchFeedback } from '@/lib/touchFeedback'
 import { getPageSize } from './engine/pageSizes'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useCollabState } from './collab/context'
@@ -106,7 +108,10 @@ function MenuButton({ label, items, testId, icon, onOpen }: { label: string; ite
         aria-label={icon ? label : undefined}
         data-testid={testId}
         onPointerEnter={onOpen}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          touchFeedback()
+          setOpen(!open)
+        }}
       >
         {icon ?? label}
       </button>
@@ -319,6 +324,7 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
   const notesOpen = useNotesOpen()
   const timelineOpen = useTimelineView().open
   const highContrast = useContrast().effective === 'more'
+  const dark = useAndroidDarkMode()
   const guideCount = useEditorState((s) => s.doc.pages.find((p) => p.id === s.activePageId)?.guides?.length ?? 0)
   // Re-read when the server's size presets arrive: they say which sizes have a safe zone.
   useSizePresets()
@@ -330,7 +336,8 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
   const { openId, toggle } = useOpenTool()
   const barRef = useRef<HTMLElement>(null)
   const barWidth = useWidth(barRef)
-  const narrow = barWidth > 0 && barWidth < NARROW_BAR
+  const narrow = ANDROID_BUILD || (barWidth > 0 && barWidth < NARROW_BAR)
+  const compact = ANDROID_BUILD && barWidth > 0 && barWidth < 370
 
   const endTools = visible.filter((p) => p.slot === 'end' && (!readOnly || p.readOnly))
 
@@ -389,9 +396,8 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
     ...(ANDROID_BUILD ? [
       { ...cmd('tool.hand'), checked: ui.tool === 'hand' },
       { ...cmd('tool.select'), checked: ui.tool === 'select' },
-    ] : []),
-    { id: 'v2', separator: true },
-    cmd('file.shortcuts'),
+      { id: 'dark-mode', label: msg('Dark mode'), icon: <Moon size={16} aria-hidden="true" />, checked: dark, onSelect: () => { touchFeedback(); toggleAndroidTheme() } },
+    ] : [{ id: 'v2', separator: true }, cmd('file.shortcuts')]),
   ]
   /** Phone widths: one menu with a heading per group, and Comments joins it so the bar keeps room for the title. */
   const combinedItems: MenuItem[] = [
@@ -410,16 +416,16 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
   }, [readOnly, editor])
 
   return (
-    <header ref={barRef} className={styles.bar} data-testid="ed-topbar" data-narrow={narrow || undefined}>
+    <header ref={barRef} className={styles.bar} data-testid="ed-topbar" data-narrow={narrow || undefined} data-compact={compact || undefined}>
       <div className={styles.left}>
         {start}
-        {narrow ? (
+        {narrow && !ANDROID_BUILD ? (
           <MenuButton label={t.topbar.menu} items={combinedItems} testId="ed-more" icon={<MenuIcon size={18} aria-hidden="true" />} onOpen={() => preloadDialog('download')} />
         ) : (
           <nav className={styles.menus} aria-label={t.topbar.menus}>
-            <MenuButton label={t.topbar.file} items={fileItems} testId="ed-menu-file" onOpen={() => preloadDialog('download')} />
-            {!readOnly ? <MenuButton label={t.topbar.edit} items={editItems} testId="ed-menu-edit" /> : null}
-            <MenuButton label={t.topbar.view} items={viewItems} testId="ed-menu-view" />
+            <MenuButton label={t.topbar.file} items={fileItems} testId="ed-menu-file" icon={ANDROID_BUILD ? <Folder size={19} aria-hidden="true" /> : undefined} onOpen={() => preloadDialog('download')} />
+            {!readOnly ? <MenuButton label={t.topbar.edit} items={editItems} testId="ed-menu-edit" icon={ANDROID_BUILD ? <PencilLine size={19} aria-hidden="true" /> : undefined} /> : null}
+            <MenuButton label={t.topbar.view} items={viewItems} testId="ed-menu-view" icon={ANDROID_BUILD ? <Eye size={19} aria-hidden="true" /> : undefined} />
           </nav>
         )}
         {readOnly ? null : (

@@ -53,6 +53,36 @@ describe('LocalRepository designs', () => {
   it('returns null for unknown designs', async () => {
     expect(await freshRepository().getDesign('missing')).toBeNull()
   })
+
+  it('keeps pinned designs ahead of the latest edits and preserves pins through autosave', async () => {
+    const repo = freshRepository()
+    const document = createBlankDocument(100, 100)
+    const first = await repo.createDesign({ title: 'First', document })
+    const second = await repo.createDesign({ title: 'Second', document })
+    await Promise.all([repo.setDesignPinned(first.id, true), repo.saveDesign({ id: first.id, title: 'First edited', document })])
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await repo.renameDesign(second.id, 'Second edited')
+    expect((await repo.listDesigns()).map((design) => design.title)).toEqual(['First edited', 'Second edited'])
+    expect((await repo.getDesign(first.id))?.pinnedAt).toEqual(expect.any(Number))
+    await repo.setDesignPinned(first.id, false)
+    expect((await repo.listDesigns()).map((design) => design.title)).toEqual(['Second edited', 'First edited'])
+  })
+
+  it('duplicates a design independently and keeps its shared uploads when the original is deleted', async () => {
+    const repo = freshRepository()
+    await repo.putAsset({ id: ASSET_A, blob: blob(['image']), name: 'a.gif', width: 10, height: 10 })
+    const original = await repo.createDesign({ title: 'Original', document: docWithImages(ASSET_A) })
+    await repo.setDesignPinned(original.id, true)
+    await repo.duplicateDesign(original.id, 'Original copy')
+    const copy = (await repo.listDesigns())[1]
+    expect(copy).toMatchObject({ title: 'Original copy', pinnedAt: undefined })
+    expect(copy.id).not.toBe(original.id)
+    await repo.renameDesign(copy.id, 'Renamed')
+    expect((await repo.getDesign(original.id))?.title).toBe('Original')
+    await repo.deleteDesign(original.id)
+    expect((await repo.getDesign(copy.id))?.document).toEqual(original.document)
+    expect(await repo.getAsset(ASSET_A)).not.toBeNull()
+  })
 })
 
 describe('LocalRepository assets', () => {
@@ -108,7 +138,7 @@ describe('LocalRepository resilience', () => {
     const memory = createMemoryStore()
     const failing: LocalStore = {
       ...memory,
-      putDesign: async () => {
+      updateDesign: async () => {
         throw new DOMException('full', 'QuotaExceededError')
       },
     }

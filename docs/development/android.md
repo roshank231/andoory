@@ -10,11 +10,11 @@ The social size picker bundles selected entries from `backend/data/size_presets.
 
 ## Smoke check
 
-1. Launch the APK and put the emulator offline. Open **Social media sizes**, choose a platform, and confirm the editor opens at the listed dimensions.
+1. Launch the APK and put the emulator offline. Swipe the **Social media sizes** wheel through the wrap point, choose a platform, and confirm the editor opens at the listed dimensions. Toggle **Dark mode** and confirm it persists after relaunching.
 2. Drag across an unselected object and confirm the canvas pans. Tap the object, then drag it and check the gap guide against an adjacent object. Pinch over text and images and confirm their positions are unchanged. Hold the font-size plus and minus buttons and check that the steps speed up and stop on release.
 3. Return to **My designs** and open the saved design. Force-stop and relaunch the app, then check that the design is still there.
 4. Add an animated GIF and drag it immediately. Check that **Download** offers both still and motion formats. Open **All formats and options** and confirm the GIF plays in the preview. Use **Quick export** and verify the output plays in the finished preview and **Open folder** shows the file in Downloads.
-5. Use **Menu → Export project backup**. Return to **My designs**, select **Restore project**, and open the exported `.doory` file.
+5. Touch and hold a card in **My designs**. Duplicate and rename it, pin it ahead of newer edits, and check that Delete asks for confirmation. Use **File → Export project backup**, then use the **Restore project** icon to open the exported `.doory` file.
 
 Increment Android’s `versionCode` and `versionName` in `frontend/android/app/build.gradle` for each release. Tag the private repository after a smoke check and attach the APK and change notes to the corresponding GitHub release.
 

@@ -8,6 +8,7 @@ export interface LocalDesign {
   thumbnail?: Blob
   createdAt: number
   updatedAt: number
+  pinnedAt?: number
 }
 
 /** Lightweight listing entry (no document body). */
@@ -20,6 +21,7 @@ export interface LocalDesignSummary {
   pageCount: number
   createdAt: number
   updatedAt: number
+  pinnedAt?: number
 }
 
 /** A guest upload kept in this browser (IndexedDB `assets` store). */
