@@ -15,7 +15,7 @@ import { commands, isCommandEnabled } from './commands'
 import { contextMenuItems } from './contextMenuItems'
 import { DEFAULT_EXPORT_OPTIONS, exportFormats } from './engine/export/registry'
 import { type ExportChoice, describeChoice, designPreset, loadLastExport, saveLastExport, suggestionFor } from './engine/export/choices'
-import { copyPageAsPng, downloadFiles, runExport } from './engine/export/exporter'
+import { copyPageAsPng, downloadFiles, runExport, saveQuickExport } from './engine/export/exporter'
 import { bestMotionChoice, quickStillChoice } from './engine/export/quickChoice'
 import { loadGifAssets } from './engine/export/video/gifSource'
 import { withFormat } from './engine/export/video/options'
@@ -175,10 +175,17 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
           throw error
         })
         signal.throwIfAborted()
-        if ((await downloadFiles(files, signal, direct)) === false) return
-        if (direct && files[0]) setOverlay({ file: files[0] })
-        saveLastExport(choice)
-        if (!direct) editor.toast(notes[0] ?? t.dialog.downloadDone, notes.length > 0 ? 'info' : 'success')
+        if (direct) {
+          const file = files[0]
+          if (!file) return
+          const saved = await saveQuickExport(file, signal)
+          if (!saved || signal.aborted) return
+          setOverlay({ file, openFolder: saved.openFolder })
+        } else {
+          if (!(await downloadFiles(files, signal))) return
+          editor.toast(notes[0] ?? t.dialog.downloadDone, notes.length > 0 ? 'info' : 'success')
+        }
+        saveLastExport(picked)
       } catch (err) {
         if (!controller.signal.aborted) editor.toast(err instanceof Error && err.message ? err.message : t.dialog.downloadFailed, 'error')
       } finally {
@@ -216,7 +223,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   const direct = ANDROID_BUILD && open ? motion ?? quickStillChoice(editor, suggested ?? undefined) : null
   const last = open ? loadLastExport(editor) : null
   const tile = (id: keyof typeof t.topbar.formatHint): MenuItem[] => {
-    if (!usable(id) || motion) return []
+    if (!usable(id)) return []
     const options = id === 'png' ? { ...DEFAULT_EXPORT_OPTIONS, transparent: true } : DEFAULT_EXPORT_OPTIONS
     return [{ id, label: exportFormats.get(id)?.label ?? id, hint: t.topbar.formatHint[id], tile: true, onSelect: () => void quick({ formatId: id, options }) }]
   }
@@ -250,7 +257,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
     ...tile('svg'),
     ...(formats.some((f) => f.controls.video) ? [{ id: 'video', label: t.topbar.videoDownload, hint: t.topbar.videoDownloadHint, tile: true, onSelect: () => editor.openDialog('download', { format: motion?.formatId ?? 'mp4' }) }] : []),
     ...(last && !motion && usable(last.formatId) ? [{ id: 'last', label: t.topbar.lastUsed, hint: describeChoice(last), icon: <History size={16} aria-hidden="true" />, onSelect: () => void quick(last) }] : []),
-    { id: 'more', label: t.topbar.moreDownloadOptions, icon: <SlidersHorizontal size={16} aria-hidden="true" />, shortcut: commands.get('file.download')?.shortcut, onSelect: () => editor.openDialog('download', motion ? { format: motion.formatId } : undefined) },
+    { id: 'more', label: t.topbar.moreDownloadOptions, icon: <SlidersHorizontal size={16} aria-hidden="true" />, shortcut: commands.get('file.download')?.shortcut, onSelect: () => editor.openDialog('download', ANDROID_BUILD ? { preferMotion: true } : undefined) },
     ...(!ANDROID_BUILD ? [{ id: 'copy', label: t.topbar.copyImage, icon: <Copy size={16} aria-hidden="true" />, onSelect: copy }] : []),
     { id: 's-present', separator: true },
     { id: 'h-present', label: t.topbar.presentHeading, heading: true },

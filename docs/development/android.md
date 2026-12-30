@@ -13,7 +13,7 @@ The social size picker bundles selected entries from `backend/data/size_presets.
 1. Launch the APK and put the emulator offline. Open **Social media sizes**, choose a platform, and confirm the editor opens at the listed dimensions.
 2. Drag across an unselected object and confirm the canvas pans. Tap the object, then drag it and check the gap guide against an adjacent object. Pinch over text and images and confirm their positions are unchanged. Hold the font-size plus and minus buttons and check that the steps speed up and stop on release.
 3. Return to **My designs** and open the saved design. Force-stop and relaunch the app, then check that the design is still there.
-4. Add an animated GIF. Open **Download → Quick export** and verify the suggested dimensions and format. Confirm the finished file in Downloads plays the animation and the editor only shows a small preview.
+4. Add an animated GIF and drag it immediately. Check that **Download** offers both still and motion formats. Open **All formats and options** and confirm the GIF plays in the preview. Use **Quick export** and verify the output plays in the finished preview and **Open folder** shows the file in Downloads.
 5. Use **Menu → Export project backup**. Return to **My designs**, select **Restore project**, and open the exported `.doory` file.
 
 Increment Android’s `versionCode` and `versionName` in `frontend/android/app/build.gradle` for each release. Tag the private repository after a smoke check and attach the APK and change notes to the corresponding GitHub release.

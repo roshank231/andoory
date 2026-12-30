@@ -1,11 +1,14 @@
 package io.github.roshank231.doory;
 
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import androidx.annotation.RequiresApi;
 import androidx.activity.result.ActivityResult;
@@ -63,7 +66,7 @@ public class AndroidSavePlugin extends Plugin {
                 call.reject("Couldn’t write the export to that location.", error);
                 return;
             }
-            call.resolve(new JSObject().put("saved", true));
+            call.resolve(new JSObject().put("saved", true).put("documentUri", destination.toString()));
         });
     }
 
@@ -94,6 +97,37 @@ public class AndroidSavePlugin extends Plugin {
             return;
         }
         call.resolve(new JSObject().put("saved", true));
+    }
+
+    @PluginMethod
+    public void openFolder(PluginCall call) {
+        String documentUri = call.getString("documentUri");
+        getActivity().runOnUiThread(() -> {
+            if (documentUri == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                try {
+                    getActivity().startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS));
+                    call.resolve();
+                    return;
+                } catch (ActivityNotFoundException ignored) {
+                    // Some devices expose Downloads through the system file browser only.
+                }
+            }
+            Intent files = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            files.addCategory(Intent.CATEGORY_OPENABLE);
+            files.setType("*/*");
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Uri initial = documentUri == null
+                    ? DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download")
+                    : Uri.parse(documentUri);
+                files.putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial);
+            }
+            try {
+                getActivity().startActivity(files);
+                call.resolve();
+            } catch (ActivityNotFoundException | SecurityException error) {
+                call.reject("Couldn’t open the file browser.", error);
+            }
+        });
     }
 
     private void copyFile(File source, Uri destination) throws IOException {

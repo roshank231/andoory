@@ -44,7 +44,7 @@ test('creates a design at the recommended offline social size', async ({ page })
   })).toEqual({ width: 3840, height: 2160 })
 })
 
-test('animates an uploaded GIF and keeps the original file when reopening', async ({ page }) => {
+test('drags a newly inserted GIF immediately and keeps it animated after reopening', async ({ page, context }) => {
   await openSquare(page)
   await page.getByTestId('ed-add-entry-image').tap()
   const chosen = page.waitForEvent('filechooser')
@@ -69,7 +69,21 @@ test('animates an uploaded GIF and keeps the original file when reopening', asyn
     expect(src).toMatch(/^idb:\/\//)
   }
   await checkFrames()
-  await page.getByRole('link', { name: 'Doory home' }).tap()
+  const art = (await page.locator('[data-artboard]').boundingBox())!
+  const before = await page.evaluate(({ x, y }) => {
+    const editor = window.__doory_collab!.engine
+    const image = editor.activeView()!.canvas.getObjects()[0]
+    const center = image.getCenterPoint()
+    return { left: image.left, x: x + center.x * editor.state.zoom, y: y + center.y * editor.state.zoom }
+  }, art)
+  const session = await context.newCDPSession(page)
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: before.x, y: before.y }] })
+  await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: before.x + 32, y: before.y + 24 }] })
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(() => page.evaluate(() => window.__doory_collab!.engine.activeView()!.canvas.getObjects()[0].left)).toBeGreaterThan(before.left + 10)
+  expect((await page.locator('[data-artboard]').boundingBox())?.x).toBeCloseTo(art.x, 2)
+  await expect(page.getByRole('status', { name: 'Saved on this device' })).toBeAttached()
+  await page.goto('/')
   await page.getByRole('link', { name: /Untitled design/ }).tap()
   await checkFrames()
 })
@@ -139,7 +153,7 @@ test('pans over an unselected shape, drags after a tap, and pinches without movi
   expect(after.top).toBeCloseTo(moved.top, 4)
 })
 
-test('the highlighted quick export downloads an animated GIF at the design size', async ({ page }) => {
+test('offers still formats and plays the GIF in both export previews', async ({ page }) => {
   await page.goto('/create?w=192&h=192')
   await expect(page.locator('canvas.upper-canvas')).toBeVisible()
   await page.getByTestId('ed-add-entry-image').tap()
@@ -150,9 +164,32 @@ test('the highlighted quick export downloads an animated GIF at the design size'
   await page.getByTestId('ed-share').tap()
   const quick = page.getByRole('menuitem', { name: /Quick export/ })
   await expect(quick).toContainText('GIF · 192 × 192')
+  for (const id of ['png', 'jpg', 'webp', 'pdf', 'svg', 'video']) {
+    await expect(page.locator(`[data-item="${id}"]`)).toBeVisible()
+  }
+  const still = page.waitForEvent('download')
+  await page.locator('[data-item="png"]').tap()
+  expect((await still).suggestedFilename()).toMatch(/\.png$/)
+  await page.getByTestId('ed-share').tap()
+  await page.locator('[data-item="more"]').tap()
+  const preview = page.getByTestId('download-animated-preview')
+  await expect(preview).toBeVisible()
+  const previewColors = new Set<string>()
+  await expect.poll(async () => {
+    const color = await preview.evaluate((element: HTMLCanvasElement) => {
+      const pixels = element.getContext('2d')!.getImageData(element.width / 2, element.height / 2, 1, 1)
+      return [...pixels.data].join(',')
+    })
+    previewColors.add(color)
+    return [...previewColors].sort()
+  }, { intervals: [70, 100, 130] }).toEqual(['0,0,255,255', '255,0,0,255'])
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).tap()
+
+  await page.getByTestId('ed-share').tap()
   const downloaded = page.waitForEvent('download')
   await quick.tap()
-  await expect(page.getByTestId('ed-quick-export-overlay')).toBeVisible()
+  const overlay = page.getByRole('dialog', { name: 'Export saved' })
+  await expect(overlay.getByRole('img', { name: 'Export preview' })).toBeVisible()
   const file = await downloaded
   expect(file.suggestedFilename()).toMatch(/\.gif$/)
   const bytes = await readFile(await file.path())
@@ -177,4 +214,6 @@ test('the highlighted quick export downloads an animated GIF at the design size'
     }
   }, [...bytes])
   expect(pixels).toEqual(['0,0,255,255', '255,0,0,255'])
+  await overlay.getByRole('button', { name: 'Close', exact: true }).tap()
+  await expect(overlay).toHaveCount(0)
 })

@@ -17,6 +17,7 @@ import { pageMultiplier } from '../engine/export/formats'
 import { RASTER_MIME, type RasterFormat, hasAlpha, isLossy, serverConverts } from '../engine/export/raster'
 import { parseSize } from '../engine/export/size'
 import { formatBytes } from '../engine/export/video/estimate'
+import { gifDuration } from '../engine/export/video/gifSource'
 import { zipFilename } from '../engine/export/zip'
 import { getPageSize, sameSize } from '../engine/pageSizes'
 import { t } from '../strings'
@@ -34,6 +35,7 @@ import { type ExportFailure, describeExportFailure, isCancellation } from './pri
 import { type PrintSettings, applyPreset, describeSizes, loadPrintSettings, savePrintSettings } from './print/printOptions'
 import { ApiPreview } from './download/ApiPreview'
 import { apiFormat, describeCall } from './download/apiCall'
+import { AnimatedPagePreview } from './download/AnimatedPagePreview'
 import { ComparePreview, type Zoom } from './download/ComparePreview'
 import { FormatPicker } from './download/FormatPicker'
 import { MoreSettings } from './download/MoreSettings'
@@ -70,14 +72,14 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
   const editor = useEditor()
   useLocale()
   const allFormats = useSyncExternalStore(exportFormats.subscribe, exportFormats.getSnapshot)
-  const available = allFormats.filter((f) => !f.available || f.available(editor))
+  const formats = allFormats.filter((f) => !f.available || f.available(editor))
   const doc = useEditorState((s) => s.doc)
   const catalogue = useSizePresets()
   const preset = useMemo(() => designPreset(editor), [editor, catalogue, doc]) // eslint-disable-line react-hooks/exhaustive-deps
   const purposes = purposesFor(editor, preset)
   // `openDialog('download', { format: 'mp4' })` starts on that format (the Share menu's "Video").
   const [start] = useState(() => startingPoint(editor, props?.format, purposes))
-  const [formatId, setFormatId] = useState(() => (available.some((f) => f.id === start.formatId) ? start.formatId : (available[0]?.id ?? 'png')))
+  const [formatId, setFormatId] = useState<string | null>(() => props?.preferMotion === true ? null : start.formatId)
   const [options, setOptions] = useState<ExportOptions>(() => ({ optimizer: editor.adapter.imageOptimize?.default ?? editor.adapter.imageOptimize?.optimizers[0]?.id, ...start.options }))
   const [purpose, setPurpose] = useState<string | null>(start.purpose)
   const [print, setPrint] = useState<PrintSettings>(() => loadPrintSettings(editor.designId))
@@ -116,9 +118,8 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
   // The pages that will be exported, in document order.
   const chosenPages = useMemo(() => (rangeInvalid ? [] : pickPages(doc, activePageId, selected)), [doc, activePageId, selected, rangeInvalid])
   const scan = useExportGifs(editor, doc, ANDROID_BUILD)
-  const motion = ANDROID_BUILD ? bestMotionChoice(doc, chosenPages, scan?.gifs ?? new Map()) : null
-  const formats = motion ? available.filter((f) => f.controls.video) : available
-  const format = formats.find((f) => f.id === formatId) ?? formats.find((f) => f.id === motion?.formatId) ?? formats[0]
+  const motion = formatId === null && scan?.gifs ? bestMotionChoice(doc, chosenPages, scan.gifs) : null
+  const format = formats.find((f) => f.id === (formatId ?? motion?.formatId ?? start.formatId)) ?? formats[0]
   const chosen = chosenPages.map(({ page }) => getPageSize(doc, page.id))
   const size = chosen[0] ?? editor.pageSizeOf(editor.state.activePageId)
   const mixed = chosen.some((s) => !sameSize(s, size))
@@ -148,6 +149,11 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
   const shownSize = shownPage ? getPageSize(doc, shownPage.id) : size
   const rasterFormats = formats.filter((f) => f.controls.optimize).map((f) => f.id as RasterFormat)
   const preview = usePreview({ engine: editor, page: shownPage, size: shownSize, format: raster, options, formats: rasterFormats })
+  const previewGifs = scan?.gifs
+  const animatedDuration = video && !videoLocked && shownPage && previewGifs ? gifDuration(shownPage, previewGifs) : 0
+  const animatedPreview = shownPage && previewGifs && animatedDuration > 0
+    ? <AnimatedPagePreview page={shownPage} size={shownSize} editor={editor} gifs={previewGifs} duration={animatedDuration} />
+    : null
 
   const info = editor.adapter.imageOptimize
   const optimizers = info?.optimizers ?? []
@@ -327,7 +333,7 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
           </div>
         ) : null}
       </div>
-      {preview.failed ? <p className={dl.previewFailed}>{t.dialog.downloadPreviewFailed}</p> : <ComparePreview before={preview.original} after={raster ? preview.after : null} size={shownSize} zoom={raster ? zoom : 'fit'} tag={tag} />}
+      {preview.failed && !animatedPreview ? <p className={dl.previewFailed}>{t.dialog.downloadPreviewFailed}</p> : <ComparePreview before={preview.original} after={raster ? preview.after : null} size={shownSize} zoom={raster ? zoom : 'fit'} tag={tag} motion={animatedPreview} />}
       <PageThumbs pages={doc.pages} shown={shownIndex} chosen={chosenIndexes} onShow={setShown} hint={raster ? (zoom === 'detail' ? t.dialog.downloadDetailHint : t.dialog.downloadDragHint) : ''} />
     </section>
   )

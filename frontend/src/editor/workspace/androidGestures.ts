@@ -1,5 +1,4 @@
 import { flushSync } from 'react-dom'
-import type { FabricObject } from 'fabric'
 import type { EditorEngine } from '../engine/editor'
 import type { PageCanvas } from '../engine/pageCanvas'
 import { clampZoom } from '../engine/zoom'
@@ -8,7 +7,7 @@ const DRAG_SLOP = 5
 const MIN_PINCH_DISTANCE = 12
 
 type Point = { x: number; y: number }
-type Hit = { view: PageCanvas; object?: FabricObject; element: HTMLCanvasElement }
+type Hit = { view: PageCanvas; element: HTMLCanvasElement }
 type Pan = { id: number; start: Point; left: number; top: number; moved: boolean; deselect: boolean; hit?: Hit }
 type Pinch = { distance: number; zoom: number; center: Point; pageId: string; pageX: number; pageY: number }
 
@@ -22,7 +21,6 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
   let pan: Pan | undefined
   let pinch: Pinch | undefined
   let frame = 0
-  let armed: FabricObject | undefined
   let replayingTap = false
 
   const startPan = (event: PointerEvent, deselect: boolean, hit?: Hit): Pan => ({
@@ -111,14 +109,14 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
     const object = view?.canvas.findTarget(event).target
     const active = view?.canvas.getActiveObject()
     const handle = active?.findControl(view!.canvas.getViewportPoint(event), true)
-    if (!hand && !readOnly && view && (handle || (active && active === armed && object === active))) {
+    if (!hand && !readOnly && view && (handle || (active && object === active))) {
       editing = { id: event.pointerId, view }
       return
     }
 
     consume(event)
     const hit = !hand && !readOnly && view && (object || ui.tool === 'text')
-      ? { view, object, element: view.canvas.upperCanvasEl }
+      ? { view, element: view.canvas.upperCanvasEl }
       : undefined
     pan = startPan(event, !hand, hit)
     scroller.setPointerCapture(event.pointerId)
@@ -174,12 +172,10 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
           try {
             hit.element.dispatchEvent(new PointerEvent('pointerdown', { ...init, buttons: 1 }))
             hit.element.dispatchEvent(new PointerEvent('pointerup', init))
-            armed = hit.view.canvas.getActiveObject()
           } finally {
             replayingTap = false
           }
         } else if (deselect) {
-          armed = undefined
           editor.clearSelection()
           editor.patchUi({ contextMenu: null })
         }

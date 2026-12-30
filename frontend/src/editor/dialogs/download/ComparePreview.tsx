@@ -1,5 +1,5 @@
 import { MoveHorizontal } from 'lucide-react'
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fitBox } from '../../engine/pageSizes'
 import { t } from '../../strings'
 import { DETAIL_ZOOM, LINE_GRAB, type Pan, centerPan, dragPan, keyPan, splitAt, wheelPan } from './pan'
@@ -15,6 +15,7 @@ interface ComparePreviewProps {
   zoom: Zoom
   /** The label over the file's side ("JPG 82 · 65 KB"). */
   tag: string | null
+  motion?: ReactNode
 }
 
 const SPLIT_STEP = 5
@@ -24,7 +25,7 @@ const SPLIT_STEP = 5
  * times larger and moves around (drag, wheel, Shift + wheel, arrow keys); the file's side is clipped by a box the size
  * of the frame, so the line stays where it is while the picture moves.
  */
-export function ComparePreview({ before, after, size, zoom, tag }: ComparePreviewProps) {
+export function ComparePreview({ before, after, size, zoom, tag, motion }: ComparePreviewProps) {
   const stage = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const [box, setBox] = useState<{ width: number; height: number } | null>(null)
@@ -129,6 +130,7 @@ export function ComparePreview({ before, after, size, zoom, tag }: ComparePrevie
       >
         <div className={styles.checker} aria-hidden="true" />
         {before ? <img className={styles.picture} src={before} alt="" draggable={false} /> : null}
+        {motion}
         {compare ? (
           <>
             <div className={styles.after} aria-hidden="true">

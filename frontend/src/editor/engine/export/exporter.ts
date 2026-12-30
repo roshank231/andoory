@@ -1,14 +1,12 @@
 import type { DocPage, DoryDocument } from '@/types/document'
 import { downloadBlob, usesAndroidFilePicker } from '@/lib/download'
-import { ANDROID_BUILD } from '@/lib/android'
 import { pageSize } from '../docOps'
 import type { EditorEngine } from '../editor'
 import { canvasToBlob, renderPageToCanvas } from '../render'
 import { type ExportFile, type ExportOptions, type ExportStage, exportFormats } from './registry'
 import { type FileNaming, type FilenameStyle, unixNow } from './filenames'
 import { bundleFiles } from './zip'
-import { bestMotionChoice } from './quickChoice'
-import { loadGifAssets, type GifAssets } from './video/gifSource'
+import type { GifAssets } from './video/gifSource'
 import './formats'
 import './video/formats'
 
@@ -53,7 +51,7 @@ export interface RunExportInput {
  * single ZIP when more than one page is chosen; a PDF is always one file. Does not download — see `downloadFiles`.
  */
 export async function runExport(engine: EditorEngine, input: RunExportInput): Promise<ExportFile[]> {
-  let format = exportFormats.get(input.formatId)
+  const format = exportFormats.get(input.formatId)
   if (!format) throw new ExportError(`Unknown export format "${input.formatId}".`)
   const pages = selectPages(engine, input.pages)
   if (pages.length === 0) throw new ExportError('Select at least one page.')
@@ -62,22 +60,12 @@ export async function runExport(engine: EditorEngine, input: RunExportInput): Pr
   // One timestamp for the whole run: every file and the ZIP carry the same seconds.
   const naming: FileNaming = { style: input.filenames?.style ?? 'simple', unix: input.filenames?.timestamp ? unixNow() : null }
   try {
-    let options = input.options
-    let gifs = input.gifs
-    if (ANDROID_BUILD && !format.controls.video) {
-      gifs ??= await loadGifAssets(pages.map(({ page }) => page), engine.loadContext, signal)
-      const motion = bestMotionChoice(engine.state.doc, pages, gifs)
-      if (motion) {
-        format = exportFormats.get(motion.formatId) ?? format
-        options = motion.options
-      }
-    }
     const files = await format.run({
       engine,
       document: engine.state.doc,
       pages,
-      options,
-      gifs,
+      options: input.options,
+      gifs: input.gifs,
       title: engine.state.title,
       naming,
       onProgress: input.onProgress ?? (() => undefined),
@@ -91,10 +79,10 @@ export async function runExport(engine: EditorEngine, input: RunExportInput): Pr
   }
 }
 
-export async function downloadFiles(files: readonly ExportFile[], signal?: AbortSignal, quick = false): Promise<boolean> {
+export async function downloadFiles(files: readonly ExportFile[], signal?: AbortSignal): Promise<boolean> {
   if (usesAndroidFilePicker()) {
     for (const { blob, filename } of files) {
-      if (!(await downloadBlob(blob, filename, signal, quick))) return false
+      if (!(await downloadBlob(blob, filename, signal))) return false
     }
     return true
   }
@@ -102,6 +90,14 @@ export async function downloadFiles(files: readonly ExportFile[], signal?: Abort
     setTimeout(() => void downloadBlob(file.blob, file.filename), i * 250)
   })
   return true
+}
+
+/** Quick export produces one artifact, bundling the pages when needed. */
+export async function saveQuickExport(file: ExportFile, signal: AbortSignal): Promise<false | { openFolder?: () => Promise<void> }> {
+  if (!usesAndroidFilePicker()) return await downloadBlob(file.blob, file.filename, signal) ? {} : false
+  const { saveToAndroid, openAndroidExportFolder } = await import('@/lib/androidSave')
+  const result = await saveToAndroid(file.blob, file.filename, signal, true)
+  return result.saved ? { openFolder: () => openAndroidExportFolder(result.documentUri) } : false
 }
 
 /** Copies the current page to the clipboard as a PNG. */
