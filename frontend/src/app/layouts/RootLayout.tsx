@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { OfflineBanner } from '@/app/OfflineBanner'
 import { AuthModalProvider } from '@/features/auth/AuthModalProvider'
+import { ANDROID_BUILD } from '@/lib/android'
 import { scrollToFragment } from '@/lib/navigation'
 import styles from './RootLayout.module.css'
 
@@ -30,7 +31,7 @@ export function RootLayout() {
     <AuthModalProvider>
       <a href="#main" className={styles.skip}>
         {msg("Skip to content")}</a>
-      <OfflineBanner />
+      {ANDROID_BUILD ? null : <OfflineBanner />}
       <Outlet />
     </AuthModalProvider>
   )

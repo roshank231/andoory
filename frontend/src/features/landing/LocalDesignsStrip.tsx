@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { signupOpen } from '@/features/auth/siteAccess'
 import { Accent } from '@/features/marketing/PageIntro'
+import { ANDROID_BUILD } from '@/lib/android'
 import { deleteLocalDesign, listLocalDesigns, type LocalDesignSummary } from '@/lib/local'
 import { importLocalProject } from '@/lib/local/projectArchive'
 import { formatRelative } from '@/lib/time'
@@ -51,7 +52,7 @@ function RestoreProjectButton({ quiet = false }: { quiet?: boolean }) {
           setRestoring(true)
           try {
             const design = await importLocalProject(file)
-            toast({ title: msg("Project restored"), description: msg("A new local copy was saved in this browser."), variant: 'success' })
+            toast({ title: msg("Project restored"), description: ANDROID_BUILD ? msg('A new copy was saved on this device.') : msg("A new local copy was saved in this browser."), variant: 'success' })
             navigate(`/local/${design.id}`)
           } catch (error) {
             toast({ title: msg("Couldn’t restore this project"), description: error instanceof Error ? error.message : 'Choose a valid Doory project backup and try again.', variant: 'error', duration: 9000 })
@@ -90,7 +91,7 @@ export function LocalDesignsStrip() {
     }
   }, [])
 
-  if (designs.length === 0) {
+  if (designs.length === 0 && !ANDROID_BUILD) {
     return (
       <p className={styles.restoreLine}>
         <span>
@@ -105,13 +106,15 @@ export function LocalDesignsStrip() {
       <div className={styles.panel}>
         <div className={styles.headerRow}>
           <header className={styles.header}>
-            <p className={styles.eyebrow}>{msg("on this device")}</p>
+            {ANDROID_BUILD ? null : <p className={styles.eyebrow}>{msg("on this device")}</p>}
             <h2 id="local-designs-title" className={styles.heading}>
-              {msg("Pick up where you ")}<Accent>{msg("left off")}</Accent>
+              {ANDROID_BUILD ? msg('My designs') : <>{msg("Pick up where you ")}<Accent>{msg("left off")}</Accent></>}
             </h2>
             <p className={styles.lead}>
-              {msg("These designs are saved in this browser.")}
-              {signupOpen(config) ? (
+              {ANDROID_BUILD
+                ? designs.length ? msg('Saved on this device') : msg('Create a design or restore a Doory project.')
+                : msg("These designs are saved in this browser.")}
+              {!ANDROID_BUILD && signupOpen(config) ? (
                 <>
                   {' '}
                   <Link to="/signup" className={styles.signup}>
@@ -122,16 +125,16 @@ export function LocalDesignsStrip() {
           </header>
           <RestoreProjectButton />
         </div>
-        <ul className={styles.grid}>
+        {designs.length ? <ul className={styles.grid}>
           {designs.map((design) => (
             <LocalCard key={design.id} design={design} onDelete={setPending} />
           ))}
-        </ul>
+        </ul> : null}
       </div>
       <ConfirmDialog
         open={pending !== null}
         title={`Delete “${pending?.title || 'Untitled design'}”?`}
-        description={msg("It’s stored only in this browser, so it can’t be recovered once deleted.")}
+        description={ANDROID_BUILD ? msg('This removes the design from this device.') : msg("It’s stored only in this browser, so it can’t be recovered once deleted.")}
         confirmLabel="Delete design"
         tone="danger"
         onCancel={() => setPending(null)}

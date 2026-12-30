@@ -97,3 +97,14 @@
 .rail[data-orientation='horizontal'] .icon {
   height: 28px;
 }
+
+:global([data-android]) .rail[data-orientation='horizontal'] {
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+}
+
+:global([data-android]) .rail[data-orientation='horizontal'] .entry {
+  width: 68px;
+  min-height: 48px;
+  font-size: 11px;
+}

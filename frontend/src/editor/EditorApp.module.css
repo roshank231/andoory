@@ -41,6 +41,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+:global([data-android]) .root {
+  --ed-topbar-h: 56px;
+  --ed-rail-bottom: 64px;
+}
+
 /*
  * High contrast: the light dividers use a background colour (--color-bg-muted), so they get the border colour, and the
  * pale focus halo on text fields becomes the real focus ring.

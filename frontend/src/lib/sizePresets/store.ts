@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { ANDROID_BUILD } from '@/lib/android'
 import { http } from '@/lib/api/client'
 import { BUILTIN_PRESET_TREE } from './builtin'
 import { buildCatalogue, type SizePresetCatalogue } from './catalogue'
@@ -24,6 +25,7 @@ export function getSizePresets(): SizePresetCatalogue {
 
 /** Loads the server's catalogue once per page load; always resolves, with the built-in catalogue on any failure. */
 export function loadSizePresets(): Promise<SizePresetCatalogue> {
+  if (ANDROID_BUILD) return Promise.resolve(current)
   request ??= http
     .get<unknown>('/size-presets/')
     .then((tree) => {

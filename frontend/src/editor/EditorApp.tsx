@@ -1,5 +1,6 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useLocale } from '@/i18n/useLocale'
+import { ANDROID_BUILD } from '@/lib/android'
 import type { EditorAppProps, EditorHandle } from '@/types/adapter'
 import './builtins/commands'
 import './builtins/audio'
@@ -151,8 +152,8 @@ export const EditorApp = forwardRef<EditorHandle, EditorAppProps>(function Edito
   // like the other drawers (a remembered panel id from an earlier session is dropped).
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 1023px)')
-    const apply = (): void => engine.patchUi({ compact: mq.matches })
-    engine.patchUi({ compact: mq.matches, panelId: null })
+    const apply = (): void => engine.patchUi({ compact: ANDROID_BUILD || mq.matches })
+    engine.patchUi({ compact: ANDROID_BUILD || mq.matches, panelId: null })
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
   }, [engine])

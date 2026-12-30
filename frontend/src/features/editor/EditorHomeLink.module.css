@@ -8,3 +8,9 @@
 .link:hover {
   transform: scale(1.06);
 }
+:global([data-android]) .link {
+  min-width: 48px;
+  min-height: 48px;
+  justify-content: center;
+  align-items: center;
+}

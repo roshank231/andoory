@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ANDROID_BUILD } from '@/lib/android'
 import { useEditor, useEditorState, useEditorStateShallow } from '../context'
 import { pageSize } from '../engine/docOps'
 import { imageFilesFrom } from '../engine/files'
@@ -20,7 +21,7 @@ import { usePresenceTracking } from './usePresenceTracking'
 import styles from './Workspace.module.css'
 
 /** 32 px around the page; the per-page header only exists once there are several pages. */
-const metricsFor = (pages: number): StackMetrics => ({ ...DEFAULT_METRICS, padding: 32, header: pages > 1 ? DEFAULT_METRICS.header : 0 })
+const metricsFor = (pages: number): StackMetrics => ({ ...DEFAULT_METRICS, padding: ANDROID_BUILD ? 16 : 32, header: pages > 1 ? DEFAULT_METRICS.header : 0 })
 const BLEED = 56
 const OVERSCAN = 360
 /** Pages this many viewport heights from the visible area (above and below) get their picture prepared in the background. */
@@ -321,15 +322,18 @@ export function Workspace({ stripOpen, onToggleStrip }: WorkspaceProps) {
         const [a, b] = [...pointers.values()]
         pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), zoom: editor.state.zoom }
         pan = null
+        scroller.classList.remove(styles.grabbing)
         return
       }
       const handTool = editor.state.ui.spaceDown || editor.state.ui.tool === 'hand'
-      if (e.button === 1 || (handTool && e.button === 0)) {
+      const background = !(e.target instanceof Element) || e.target.hasAttribute('data-workspace-bg') || e.target === scroller
+      if (e.button === 1 || (e.button === 0 && (handTool || (ANDROID_BUILD && e.pointerType === 'touch' && background)))) {
         e.preventDefault()
         e.stopPropagation()
         pan = { x: e.clientX, y: e.clientY, left: scroller.scrollLeft, top: scroller.scrollTop, id: e.pointerId }
         scroller.setPointerCapture(e.pointerId)
         scroller.classList.add(styles.grabbing)
+        if (!handTool && e.pointerType === 'touch') editor.clearSelection()
       }
     }
     const move = (e: PointerEvent): void => {

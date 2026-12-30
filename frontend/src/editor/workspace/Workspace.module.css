@@ -19,6 +19,11 @@
   touch-action: pan-x pan-y;
 }
 
+:global([data-android]) .scroller {
+  /* Pointer events drive pinch zoom in the workspace. Native scrolling can cancel those events mid-gesture. */
+  touch-action: none;
+}
+
 .withRulers {
   top: 24px;
   left: 24px;

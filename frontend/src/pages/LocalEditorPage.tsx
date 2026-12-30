@@ -1,6 +1,6 @@
 import { msg } from '@/i18n/catalog'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useAuthModal } from '@/features/auth/AuthModalProvider'
 import { createGuestAdapter, type MigrationProgress } from '@/features/editor/adapters'
@@ -9,6 +9,7 @@ import { EditorProblemPage, EditorSkeleton } from '@/features/editor/EditorState
 import { GuestBanner } from '@/features/editor/GuestBanner'
 import { LazyEditor } from '@/features/editor/LazyEditor'
 import { MigrationOverlay } from '@/features/editor/MigrationOverlay'
+import { ANDROID_BUILD } from '@/lib/android'
 import { getLocalDesign, localRepository, type LocalDesign } from '@/lib/local'
 import { useStorageMode } from '@/lib/local/useStorageMode'
 import { registerE2eHook } from '@/lib/e2eHooks'
@@ -63,7 +64,7 @@ export default function LocalEditorPage() {
       createGuestAdapter({
         localId,
         maxUploadBytes,
-        ensureSignedIn: (reason) => handlers.get().openAuthModal({ reason }),
+        ensureSignedIn: (reason) => ANDROID_BUILD ? Promise.resolve(false) : handlers.get().openAuthModal({ reason }),
         onMigrationStart: () => setMigration({ active: true, progress: null }),
         onMigrationProgress: (progress) => setMigration({ active: true, progress }),
         onMigrationWarning: (message) => handlers.get().toast({ title: msg("Some images were left out"), description: message, variant: 'warning', duration: 9000 }),
@@ -88,6 +89,26 @@ export default function LocalEditorPage() {
 
   // Without browser storage the design only lives in this tab; and a change that could not be written yet is as good as lost.
   useUnsavedGuard(storageMode === 'memory' || hasUnsavedChanges(saveState))
+
+  const navigation = useBlocker(() => ANDROID_BUILD && !!editorRef.current?.isDirty())
+  useEffect(() => {
+    if (navigation.state !== 'blocked') return
+    const editor = editorRef.current
+    let active = true
+    void (async () => {
+      try {
+        await editor?.saveNow()
+        if (!active) return
+        if (editor?.isDirty()) throw new Error('The design is still unsaved.')
+        navigation.proceed()
+      } catch {
+        if (!active) return
+        navigation.reset()
+        toast({ title: msg('Couldn’t save this design'), description: msg('Try again or export a project backup before leaving.'), variant: 'error' })
+      }
+    })()
+    return () => { active = false }
+  }, [navigation, toast])
 
   const saveAction = useLatest(() => saveToAccount())
   useEffect(() => registerE2eHook('saveToAccount', () => saveAction.get()()), [saveAction])
@@ -119,7 +140,9 @@ export default function LocalEditorPage() {
         onTitleChange={setTitle}
         onSaveStateChange={setSaveState}
         topBarStart={<EditorHomeLink to="/" />}
-        topBarEnd={<GuestBanner signedIn={status === 'authenticated'} memoryOnly={storageMode === 'memory'} busy={migration.active} onSave={() => void saveToAccount()} />}
+        topBarEnd={ANDROID_BUILD
+          ? storageMode === 'memory' && <span role="alert">{msg('Device storage unavailable')}</span>
+          : <GuestBanner signedIn={status === 'authenticated'} memoryOnly={storageMode === 'memory'} busy={migration.active} onSave={() => void saveToAccount()} />}
       />
       <MigrationOverlay open={migration.active} progress={migration.progress} />
     </>

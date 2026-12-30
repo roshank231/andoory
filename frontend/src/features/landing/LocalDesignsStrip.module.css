@@ -222,3 +222,26 @@
     transition: none;
   }
 }
+:global([data-android]) .section {
+  padding-bottom: 24px;
+}
+
+:global([data-android]) .panel {
+  padding: 16px;
+}
+
+:global([data-android]) .grid {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 22px 12px;
+  margin-top: 22px;
+}
+
+:global([data-android]) .delete {
+  width: 48px;
+  height: 48px;
+  opacity: 1;
+}
+
+:global([data-android]) .headerRow button {
+  min-height: 48px;
+}

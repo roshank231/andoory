@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { configureBackgroundRemoval } from '@/editor/engine/bgRemoval/install'
 import { ApiError, authApi, configApi, DEFAULT_CONFIG, isApiError, setUnauthorizedHandler } from '@/lib/api'
+import { ANDROID_BUILD } from '@/lib/android'
 import { setSizeChoicesUser } from '@/lib/sizePresets/choices'
 import { setMyTemplatesUser } from '@/lib/myTemplates'
 import type { ApiUser, AppConfig, RegisterInput } from '@/types/api'
@@ -52,7 +53,7 @@ export const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [user, setUserState] = useState<ApiUser | null>(null)
-  const [status, setStatus] = useState<AuthStatus>('loading')
+  const [status, setStatus] = useState<AuthStatus>(ANDROID_BUILD ? 'anonymous' : 'loading')
   const [config, setConfig] = useState<AppConfig>(DEFAULT_CONFIG)
   const [bootstrapError, setBootstrapError] = useState<ApiError | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -69,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    if (ANDROID_BUILD) return
     const controller = new AbortController()
     void (async () => {
       const [me, cfg] = await Promise.allSettled([authApi.me(controller.signal), configApi.get(controller.signal)])

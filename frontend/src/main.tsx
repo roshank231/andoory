@@ -13,7 +13,12 @@ import { initContrast } from './lib/contrast'
 import App from './App'
 import { loadLocale } from './i18n/catalog'
 import { getLocale, setLocale } from './i18n/locale'
+import { ANDROID_BUILD } from './lib/android'
 
+if (ANDROID_BUILD) {
+  document.documentElement.dataset.android = ''
+  document.title = 'Doory Android'
+}
 // Before the first render, so high contrast is on from the first paint (the CSP allows no inline script for this).
 initContrast()
 await loadLocale(getLocale()).catch(() => setLocale('en'))

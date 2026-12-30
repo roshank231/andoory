@@ -885,3 +885,16 @@
     padding: 0 8px;
   }
 }
+:global([data-android]) .stripInner {
+  touch-action: pan-x;
+  overscroll-behavior-x: contain;
+}
+
+:global([data-android]) .strip button:not(.stripArrow) {
+  min-height: 48px;
+  min-width: 48px;
+}
+
+:global([data-android]) .stripArrow {
+  width: 48px;
+}

@@ -14,15 +14,18 @@ import { newSessionId } from './channel'
 import { hasNotes, type NotesFormat, notesFile } from './notesExport'
 import { openViewWindow, stashViewWindow } from './viewWindow'
 
-function downloadNotes(editor: EditorEngine, format: NotesFormat): void {
+async function downloadNotes(editor: EditorEngine, format: NotesFormat): Promise<void> {
   const doc = editor.state.doc
   if (!hasNotes(doc)) {
     editor.toast(t.notes.downloadEmpty, 'info')
     return
   }
   const file = notesFile(doc, editor.state.title, format)
-  downloadFiles([file])
-  editor.toast(t.notes.downloaded(file.filename), 'success')
+  try {
+    if ((await downloadFiles([file])) !== false) editor.toast(t.notes.downloaded(file.filename), 'success')
+  } catch (error) {
+    editor.toast(error instanceof Error ? error.message : t.dialog.downloadFailed, 'error')
+  }
 }
 
 /**

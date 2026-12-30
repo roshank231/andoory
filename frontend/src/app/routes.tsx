@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, type RouteObject } from 'react-router-dom'
+import { ANDROID_BUILD } from '@/lib/android'
 import { GuestGate } from '@/features/auth/GuestGate'
 import { RequireAuth } from '@/features/auth/RequireAuth'
 import { LocaleView } from '@/i18n/LocaleView'
@@ -42,7 +43,24 @@ function localizedView(render: () => React.ReactNode) {
   return <LocaleView render={render} />
 }
 
-export const routes: RouteObject[] = [
+const AndroidHomePage = lazy(() => import('@/pages/AndroidHomePage'))
+const AndroidCustomSizePage = lazy(() => import('@/pages/AndroidCustomSizePage'))
+
+const androidRoutes: RouteObject[] = [
+  {
+    element: localizedView(() => <RootLayout />),
+    errorElement: localizedView(() => <RouteErrorPage />),
+    children: [
+      { index: true, element: localizedView(() => page(<AndroidHomePage />)) },
+      { path: 'custom', element: localizedView(() => page(<AndroidCustomSizePage />)) },
+      { path: 'create', element: localizedView(() => page(<CreatePage />)) },
+      { path: 'local/:localId', element: localizedView(() => page(<LocalEditorPage />)) },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+]
+
+export const routes: RouteObject[] = ANDROID_BUILD ? androidRoutes : [
   {
     element: localizedView(() => <RootLayout />),
     errorElement: localizedView(() => <RouteErrorPage />),

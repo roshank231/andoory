@@ -120,10 +120,14 @@ export function VideoSection({ format, pages, rangeInvalid, footer, onLockChange
     void start({ pages, options })
   }
 
-  const download = (): void => {
+  const download = async (): Promise<void> => {
     if (state.phase !== 'done') return
-    downloadFiles([{ blob: state.result.blob, filename: state.result.filename }])
-    editor.toast(p.downloadStarted, 'success')
+    try {
+      const saved = await downloadFiles([{ blob: state.result.blob, filename: state.result.filename }])
+      if (saved !== false) editor.toast(p.downloadStarted, 'success')
+    } catch (error) {
+      editor.toast(error instanceof Error ? error.message : t.dialog.downloadFailed, 'error')
+    }
   }
 
   let body: ReactNode

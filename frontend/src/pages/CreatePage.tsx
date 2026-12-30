@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { EditorProblemPage, EditorSkeleton } from '@/features/editor/EditorStates'
 import { useAuth } from '@/features/auth/AuthProvider'
+import { ANDROID_BUILD } from '@/lib/android'
 import { signupOpen } from '@/features/auth/siteAccess'
 import { resolveCreateSpec, type CreateSpec, type TemplateSpec } from '@/features/presets'
 import { designsApi, templatesApi } from '@/lib/api'
@@ -32,7 +33,9 @@ export default function CreatePage() {
     started.current = true
     void (async () => {
       // A preset the server's catalogue adds is only known once that has loaded.
-      const spec = resolveCreateSpec(params, params.has('preset') ? await sizePresetsReady() : getSizePresets())
+      const localParams = new URLSearchParams(params)
+      if (ANDROID_BUILD) localParams.delete('template')
+      const spec = resolveCreateSpec(localParams, params.has('preset') ? await sizePresetsReady() : getSizePresets())
       try {
         const target = status === 'authenticated' ? await createAccountDesign(spec) : await createGuestDesign(spec)
         navigate(target, { replace: true })
@@ -53,9 +56,9 @@ export default function CreatePage() {
       <EmptyState
         icon={<TriangleAlert size={28} />}
         title={msg("Your browser is out of space")}
-        description={msg("Doory couldn’t store a new design here. Free up some space, or sign up to keep designs in your account instead.")}
+        description={ANDROID_BUILD ? msg('Free up space on this device, then try again.') : msg("Doory couldn’t store a new design here. Free up some space, or sign up to keep designs in your account instead.")}
         role="alert"
-        action={signupOpen(config)
+        action={ANDROID_BUILD ? <Button onClick={() => navigate('/')}>{msg('My designs')}</Button> : signupOpen(config)
           ? <Button onClick={() => navigate('/signup')}>{msg("Create a free account")}</Button>
           : <Button onClick={() => navigate('/login')}>{msg("Log in")}</Button>}
       />

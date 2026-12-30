@@ -1,12 +1,24 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs'
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 const API_TARGET = process.env.VITE_API_PROXY ?? 'http://localhost:8000'
 
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    mode === 'android' && {
+      name: 'doory-android-license',
+      generateBundle() {
+        for (const fileName of ['LICENSE', 'NOTICE', 'THIRD_PARTY.md']) {
+          const source = readFileSync(new URL(`../${fileName}`, import.meta.url))
+          this.emitFile({ type: 'asset', fileName, source })
+        }
+      },
+    },
+  ],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Loaded with import() when a video is made: listed so the dev server bundles them at start instead of discovering them
   // mid-session, which reloads the page under a running test.
@@ -50,4 +62,4 @@ export default defineConfig({
     css: false,
     exclude: ['e2e/**', 'node_modules/**'],
   },
-})
+}))

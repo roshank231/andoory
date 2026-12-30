@@ -124,6 +124,15 @@
 .sheetBody > .sidebarBody {
   padding: 12px 14px 14px;
 }
+
+:global([data-android]) .sheet {
+  max-height: min(calc(100dvh - var(--ed-rail-bottom) - 76px), 65dvh);
+}
+
+:global([data-android]) .sheetHead .close {
+  width: 48px;
+  height: 48px;
+}
 @keyframes sheet-in {
   from {
     transform: translateY(24px);

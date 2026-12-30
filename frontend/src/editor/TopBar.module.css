@@ -153,3 +153,25 @@
   width: 320px;
   max-width: calc(100vw - 16px);
 }
+
+:global([data-android]) .bar {
+  gap: 4px;
+}
+
+:global([data-android]) .left,
+:global([data-android]) .history {
+  gap: 0;
+}
+
+:global([data-android]) .menuIcon,
+:global([data-android]) .history button,
+:global([data-android]) .share {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+@media (max-width: 375px) {
+  :global([data-android]) .bar[data-narrow] {
+    padding-inline: 2px;
+  }
+}

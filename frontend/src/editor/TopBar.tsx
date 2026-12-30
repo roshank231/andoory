@@ -1,4 +1,5 @@
 import { ChevronDown, Copy, Download, History, Menu as MenuIcon, Presentation, Share2, SlidersHorizontal, Users } from 'lucide-react'
+import { ANDROID_BUILD } from '@/lib/android'
 import { useContrast } from '@/lib/contrast'
 import { useSizePresets } from '@/lib/sizePresets'
 import { getPageSize } from './engine/pageSizes'
@@ -124,7 +125,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   const anchor = useRef<HTMLButtonElement>(null)
   // The account dialog may take a moment to load; a second pick of "Share with people" meanwhile is ignored.
   const sharing = useRef(false)
-  const canShare = !readOnly && (mode === 'guest' || !!editor.adapter.services.sharing)
+  const canShare = !ANDROID_BUILD && !readOnly && (mode === 'guest' || !!editor.adapter.services.sharing)
 
   const quick = useCallback(
     async (choice: ExportChoice): Promise<void> => {
@@ -136,7 +137,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
       const notes: string[] = []
       try {
         const files = await runExport(editor, { formatId: choice.formatId, pages: { kind: 'all' }, options: choice.options, onNote: (note) => notes.push(note) })
-        downloadFiles(files)
+        if ((await downloadFiles(files)) === false) return
         saveLastExport(choice)
         editor.toast(notes[0] ?? t.dialog.downloadDone, notes.length > 0 ? 'info' : 'success')
       } catch (err) {
@@ -196,11 +197,11 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
     ...(formats.some((f) => f.controls.video) ? [{ id: 'video', label: t.topbar.videoDownload, hint: t.topbar.videoDownloadHint, tile: true, onSelect: () => editor.openDialog('download', { format: 'mp4' }) }] : []),
     ...(last && usable(last.formatId) ? [{ id: 'last', label: t.topbar.lastUsed, hint: describeChoice(last), icon: <History size={16} aria-hidden="true" />, onSelect: () => void quick(last) }] : []),
     { id: 'more', label: t.topbar.moreDownloadOptions, icon: <SlidersHorizontal size={16} aria-hidden="true" />, shortcut: commands.get('file.download')?.shortcut, onSelect: () => editor.openDialog('download') },
-    { id: 'copy', label: t.topbar.copyImage, icon: <Copy size={16} aria-hidden="true" />, onSelect: copy },
+    ...(!ANDROID_BUILD ? [{ id: 'copy', label: t.topbar.copyImage, icon: <Copy size={16} aria-hidden="true" />, onSelect: copy }] : []),
     { id: 's-present', separator: true },
     { id: 'h-present', label: t.topbar.presentHeading, heading: true },
     { id: 'present', label: t.topbar.presentFull, icon: <Presentation size={16} aria-hidden="true" />, onSelect: onPresent },
-    ...(presentNotes ? [{ id: 'present-notes', label: presentNotes.label, icon: presentNotes.icon, onSelect: () => void presentNotes.run(editor) }] : []),
+    ...(!ANDROID_BUILD && presentNotes ? [{ id: 'present-notes', label: presentNotes.label, icon: presentNotes.icon, onSelect: () => void presentNotes.run(editor) }] : []),
   ]
   const label = busy ? t.dialog.downloadWorking : canShare ? t.topbar.share : t.dialog.downloadButton
   return (
@@ -210,6 +211,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
         type="button"
         className={`${ed.btn} ${ed.primary} ${styles.share}`}
         aria-haspopup="menu"
+        aria-label={label}
         aria-expanded={open}
         disabled={busy}
         data-testid="ed-share"
@@ -287,8 +289,7 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
     : [
         cmd('file.rename'),
         cmd('file.resize'),
-        cmd('file.bulkCreate'),
-        cmd('file.history'),
+        ...(!ANDROID_BUILD ? [cmd('file.bulkCreate'), cmd('file.history')] : []),
         cmd('file.save'),
         { id: 'f1', separator: true },
         cmd('page.add', t.menu.newPage),
@@ -323,6 +324,10 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
     { ...cmd('view.timeline'), checked: timelineOpen },
     cmd('view.playPage'),
     { ...cmd('view.highContrast'), checked: highContrast },
+    ...(ANDROID_BUILD ? [
+      { ...cmd('tool.hand'), checked: ui.tool === 'hand' },
+      { ...cmd('tool.select'), checked: ui.tool === 'select' },
+    ] : []),
     { id: 'v2', separator: true },
     cmd('file.shortcuts'),
   ]

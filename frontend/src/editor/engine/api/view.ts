@@ -1,3 +1,4 @@
+import { ANDROID_BUILD } from '@/lib/android'
 import { widestPage } from '../pageSizes'
 import { clampZoom, fitZoomForPages, nextZoomStep } from '../zoom'
 import type { EditorEngine } from '../editor'
@@ -82,7 +83,8 @@ export class ViewApi {
     }
     const doc = this.engine.state.doc
     const page = this.engine.pageSizeOf(this.engine.state.activePageId)
-    this.engine.store.setState({ zoom: fitZoomForPages(size, page, widestPage(doc), mode), zoomMode: mode })
+    const zoom = fitZoomForPages(size, page, widestPage(doc), mode, ANDROID_BUILD ? 20 : undefined)
+    this.engine.store.setState({ zoom, zoomMode: mode })
   }
 
   /** Recomputes the zoom while a fit mode is active (viewport or page size changed). */

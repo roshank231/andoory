@@ -210,7 +210,10 @@ export function DownloadDialog({ props }: { props?: Record<string, unknown> } = 
         signal: controller.signal,
         filenames: { style: nameStyle, timestamp: stamp === 'on' },
       })
-      downloadFiles(out)
+      if ((await downloadFiles(out, controller.signal)) === false) {
+        setProgress(null)
+        return
+      }
       saveLastExport({ formatId: format.id, options: effective })
       editor.toast(t.dialog.downloadDone, 'success')
       for (const note of notes) editor.toast(note)

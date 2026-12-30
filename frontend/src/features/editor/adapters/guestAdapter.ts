@@ -1,4 +1,5 @@
 import { localRepository, type LocalRepository } from '@/lib/local'
+import { ANDROID_BUILD } from '@/lib/android'
 import type { AccountReason, AssetRef, EditorAdapter, SaveInput } from '@/types/adapter'
 import type { Asset } from '@/types/api'
 import { MigrationError } from './errors'
@@ -26,6 +27,7 @@ export interface GuestAdapterOptions {
 const DEFAULT_MAX_UPLOAD = 10 * 1024 * 1024
 /** Audio is larger than pictures; the server accepts 25 MB for both, so a guest's recording or song may be that big. */
 const MAX_AUDIO_UPLOAD = 25 * 1024 * 1024
+const emptyPage = { count: 0, next: null, previous: null, results: [] }
 
 function localAssetToApi(asset: { id: string; name: string; mime: string; width: number; height: number; blob: Blob; createdAt: number }): Asset {
   const url = `idb://${asset.id}`
@@ -105,7 +107,15 @@ export function createGuestAdapter(options: GuestAdapterOptions): EditorAdapter 
       return exportLocalProject(options.localId, repo)
     },
     services: {
-      ...createPublicServices(),
+      ...(ANDROID_BUILD ? {
+        fonts: { list: async () => emptyPage },
+        elements: { packs: async () => [], list: async () => emptyPage },
+        templates: {
+          categories: async () => [],
+          list: async () => emptyPage,
+          get: async () => { throw new Error('Hosted templates require a Doory server.') },
+        },
+      } : createPublicServices()),
       assets: {
         async list(query) {
           const needle = query.q?.toLowerCase()

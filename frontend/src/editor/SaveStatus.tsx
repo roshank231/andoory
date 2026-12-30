@@ -1,4 +1,6 @@
 import { AlertTriangle, Check, CloudOff, Loader2, Eye } from 'lucide-react'
+import { msg } from '@/i18n/catalog'
+import { ANDROID_BUILD } from '@/lib/android'
 import { useCollabState, usePresenceState } from './collab/context'
 import { useEditor, useEditorState } from './context'
 import { t } from './strings'
@@ -82,6 +84,8 @@ export function SaveStatus() {
   const save = useEditorState((s) => s.save)
   const readOnly = useEditorState((s) => s.readOnly)
   const guest = useEditorState((s) => s.mode === 'guest')
+  const localLabel = ANDROID_BUILD ? msg('Saved on this device') : t.save.local
+  const localHint = ANDROID_BUILD ? localLabel : t.save.localHint
   const live = useCollabState((s) => s.status !== 'fallback')
   if (live) return <LiveStatus />
   if (readOnly) {
@@ -126,9 +130,9 @@ export function SaveStatus() {
       )
     case 'local':
       return (
-        <span className={`${styles.pill} ${styles.ok}`} role="status" title={t.save.localHint}>
+        <span className={`${styles.pill} ${styles.ok}`} role="status" title={localHint}>
           <Check size={14} />
-          <span className={styles.text}>{t.save.local}</span>
+          <span className={styles.text}>{localLabel}</span>
         </span>
       )
     case 'saved':
@@ -140,9 +144,9 @@ export function SaveStatus() {
       )
     default:
       return (
-        <span className={`${styles.pill} ${styles.ok}`} role="status" title={guest ? t.save.localHint : undefined}>
+        <span className={`${styles.pill} ${styles.ok}`} role="status" title={guest ? localHint : undefined}>
           <Check size={14} />
-          <span className={styles.text}>{guest ? t.save.local : t.save.saved}</span>
+          <span className={styles.text}>{guest ? localLabel : t.save.saved}</span>
         </span>
       )
   }

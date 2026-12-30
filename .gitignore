@@ -22,6 +22,7 @@ htmlcov/
 # Node
 node_modules/
 frontend/dist/
+frontend/dist-android/
 frontend/playwright-report/
 frontend/test-results/
 *.tsbuildinfo

@@ -1,4 +1,5 @@
 import type { DocPage, DoryDocument } from '@/types/document'
+import { downloadBlob, usesAndroidFilePicker } from '@/lib/download'
 import { pageSize } from '../docOps'
 import type { EditorEngine } from '../editor'
 import { canvasToBlob, renderPageToCanvas } from '../render'
@@ -75,19 +76,17 @@ export async function runExport(engine: EditorEngine, input: RunExportInput): Pr
   }
 }
 
-export function downloadFiles(files: readonly ExportFile[]): void {
+export async function downloadFiles(files: readonly ExportFile[], signal?: AbortSignal): Promise<boolean> {
+  if (usesAndroidFilePicker()) {
+    for (const { blob, filename } of files) {
+      if (!(await downloadBlob(blob, filename, signal))) return false
+    }
+    return true
+  }
   files.forEach((file, i) => {
-    setTimeout(() => {
-      const url = URL.createObjectURL(file.blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = file.filename
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-    }, i * 250)
+    setTimeout(() => void downloadBlob(file.blob, file.filename), i * 250)
   })
+  return true
 }
 
 /** Copies the current page to the clipboard as a PNG. */

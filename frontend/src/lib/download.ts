@@ -1,5 +1,16 @@
+import { Capacitor } from '@capacitor/core'
+import { ANDROID_BUILD } from './android'
+
+export function usesAndroidFilePicker(): boolean {
+  return ANDROID_BUILD && Capacitor.getPlatform() === 'android'
+}
+
 /** Starts a browser download and releases its temporary object URL after the browser has taken it. */
-export function downloadBlob(blob: Blob, filename: string): void {
+export async function downloadBlob(blob: Blob, filename: string, signal?: AbortSignal): Promise<boolean> {
+  if (usesAndroidFilePicker()) {
+    const { saveToAndroid } = await import('./androidSave')
+    return saveToAndroid(blob, filename, signal)
+  }
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = url
@@ -8,4 +19,5 @@ export function downloadBlob(blob: Blob, filename: string): void {
   anchor.click()
   anchor.remove()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return true
 }

@@ -51,6 +51,8 @@ read from the environment must have a row in [configuration.md](../self-hosting/
 Besides `index.html`, the frontend builds two more entry pages: `presenter-view.html` (the second presenter
 window) and `render.html` (server-side image export).
 
+`frontend/android/` contains the Capacitor Android project. It packages the same frontend in Android mode. See [Android development](android.md) for the storage and export paths.
+
 ## Requests in development
 
 `make dev-web` runs Vite on :5173 and forwards `/api`, `/ws`, `/media`, `/admin` and `/static` to `make dev-api`
