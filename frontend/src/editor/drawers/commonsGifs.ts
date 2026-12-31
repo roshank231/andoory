@@ -11,6 +11,7 @@ interface CommonsImageInfo {
   url?: string
   thumburl?: string
   descriptionurl?: string
+  metadata?: { name: string; value: unknown }[]
   extmetadata?: Record<string, { value?: string }>
 }
 
@@ -37,7 +38,7 @@ export async function searchCommonsGifs(query: string, signal: AbortSignal, offs
   const conditions = 'filemime:"image/gif"'
   url.search = new URLSearchParams({
     action: 'query', format: 'json', formatversion: '2', origin: '*', generator: 'search', gsrnamespace: '6', gsrlimit: '20',
-    gsrsearch: `${query.trim().slice(0, 100)} ${conditions}`, prop: 'imageinfo', iiprop: 'url|mime|size|extmetadata', iiurlwidth: '176',
+    gsrsearch: `${query.trim().slice(0, 100)} ${conditions}`, prop: 'imageinfo', iiprop: 'url|mime|size|metadata|extmetadata', iiurlwidth: '176',
     iiextmetadatafilter: 'License|LicenseShortName|Restrictions', ...(offset === undefined ? {} : { gsroffset: String(offset) }),
   }).toString()
   const response = await fetch(url, { signal, credentials: 'omit', headers: { 'Api-User-Agent': 'DooryAndroid/0.5 (https://github.com/roshank231/doory-android)' } })
@@ -53,7 +54,9 @@ export async function searchCommonsGifs(query: string, signal: AbortSignal, offs
     const info = imageinfo?.[0]
     const license = info?.extmetadata?.License?.value?.toLowerCase()
     const licenseName = info?.extmetadata?.LicenseShortName?.value?.toLowerCase()
+    const frameCount = info?.metadata?.find(({ name }) => name === 'frameCount')?.value
     if (info?.mime !== 'image/gif' || !info.size || info.size > MAX_UPLOAD_BYTES || info.extmetadata?.Restrictions?.value) return []
+    if (typeof frameCount !== 'number' || frameCount < 2) return []
     if (!REUSABLE.has(license ?? '') && !REUSABLE.has(licenseName ?? '')) return []
     const url = onHost(info.url, MEDIA_HOST)
     const thumb = onHost(info.thumburl, THUMB_HOST) ?? onHost(info.thumburl, MEDIA_HOST) ?? (info.size < 1024 * 1024 ? url : null)

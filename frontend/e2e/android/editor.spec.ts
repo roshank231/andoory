@@ -446,13 +446,14 @@ test('imports a reusable search result and shares a moving export', async ({ pag
   const url = 'https://upload.wikimedia.org/wikipedia/commons/test/Test_loop.gif'
   const thumb = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/test/Test_loop.gif/250px-Test_loop.gif'
   const searchInfo = {
-    mime: 'image/gif', size: gif.length, url, thumburl: thumb,
+    mime: 'image/gif', size: gif.length, url, thumburl: thumb, metadata: [{ name: 'frameCount', value: 2 }],
     descriptionurl: 'https://commons.wikimedia.org/wiki/File:Test_loop.gif',
   }
   await page.route('https://commons.wikimedia.org/w/api.php?*', (route) => route.fulfill({
     json: { query: { pages: [
       { title: 'File:Test_loop.gif', imageinfo: [{ ...searchInfo, extmetadata: { License: { value: 'cc0' } } }] },
       { title: 'File:Restricted.gif', imageinfo: [{ ...searchInfo, extmetadata: { License: { value: 'cc-by-sa-4.0' } } }] },
+      { title: 'File:Still.gif', imageinfo: [{ ...searchInfo, metadata: [{ name: 'frameCount', value: 1 }], extmetadata: { License: { value: 'cc0' } } }] },
     ] } },
     headers: { 'Access-Control-Allow-Origin': '*' },
   }))
@@ -465,6 +466,7 @@ test('imports a reusable search result and shares a moving export', async ({ pag
   await page.getByRole('searchbox', { name: 'Search GIFs' }).fill('loop')
   await page.getByRole('button', { name: 'Search', exact: true }).tap()
   await expect(page.getByRole('button', { name: 'Add Restricted' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add Still' })).toHaveCount(0)
   const result = page.getByRole('button', { name: 'Add Test loop' })
   await expect(result.locator('img')).toHaveAttribute('src', thumb)
   await result.tap()
