@@ -229,8 +229,8 @@ export interface ImageSource {
   assetId?: string
 }
 
-export async function createImage(source: ImageSource, at: Placement, fit: { width: number; height: number }): Promise<FabricImage> {
-  const img = await FabricImage.fromURL(source.url, { crossOrigin: 'anonymous' })
+export async function createImage(source: ImageSource, at: Placement, fit: { width: number; height: number }, signal?: AbortSignal): Promise<FabricImage> {
+  const img = await FabricImage.fromURL(source.url, { crossOrigin: 'anonymous', signal })
   const natural = { w: img.width || 1, h: img.height || 1 }
   const scale = Math.min(fit.width / natural.w, fit.height / natural.h)
   img.set({ left: at.x, top: at.y, originX: 'center', originY: 'center', scaleX: scale, scaleY: scale, strokeUniform: true })

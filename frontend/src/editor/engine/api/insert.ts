@@ -244,15 +244,27 @@ export class InsertApi {
   }
 
   async imageFromAsset(ref: AssetRef, at?: { x: number; y: number }, pageId?: string): Promise<void> {
-    const target = pageId ?? this.engine.state.activePageId
     try {
-      const url = await this.engine.assets.resolve(ref.url)
-      const img = await createImage({ src: ref.url, url, assetId: ref.id }, at ?? this.center(), this.fitFor(target))
-      asDory(img).name = ref.name
-      await this.add([img], t.history.addImage, { pageId: target })
+      await this.placeImage(ref, at, pageId)
     } catch {
       this.engine.toast(t.errors.imageLoad, 'error')
     }
+  }
+
+  async placeImage(
+    ref: { url: string; name: string; id?: string },
+    at = this.center(),
+    pageId = this.engine.state.activePageId,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const url = await this.engine.assets.resolve(ref.url)
+    const img = await createImage({ src: ref.url, url, assetId: ref.id }, at, this.fitFor(pageId), signal)
+    if (signal?.aborted) {
+      img.dispose()
+      signal.throwIfAborted()
+    }
+    asDory(img).name = ref.name
+    await this.add([img], t.history.addImage, { pageId })
   }
 
   /** Uploads files through the adapter and adds each as an image (file picker, drag-drop, paste). */

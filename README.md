@@ -14,7 +14,9 @@ Download the debug APK from [Releases](https://github.com/roshank231/andoory/rel
 - Turn on **Dark mode** from the home screen or the editor’s **View** menu. The editor groups its top-bar actions under **File**, **Edit**, and **View**.
 - Use the bottom toolbar to add text, shapes, and images. Swipe either toolbar to see more controls. Hold a size button to step faster, and watch the distance guides as you move or resize an object.
 - Tap an object to select it for editing and dragging. Newly added images are already selected and can be dragged immediately. Drag from an unselected object or blank space to pan, and use two fingers to zoom. Hold an image or GIF to duplicate, lock, mirror, rotate, or delete it.
-- Upload GIFs up to 25 MiB or use **Images → GIFs** to search Wikimedia Commons for public-domain and CC0 clips. Search needs a connection. Imported GIFs are stored with the design for offline use.
+- Upload GIFs up to 25 MiB in **Images → Uploads**. **Images → GIFs** shows your most recent uploads first when offline or when online search is disabled.
+- To search online, open **Images → GIFs**, paste your app key from the [KLIPY Partner Dashboard](https://partner.klipy.com/), and tap **Save key**. You can replace or remove the key in **GIF settings**. **Disable online GIFs** keeps your key for the next time you enable search.
+- KLIPY results are linked to the design. Reopening or exporting a design with linked GIFs requires internet access. Your own uploads work offline.
 - Open **Download → Quick export** to save a high-quality copy straight to Downloads on Android 10 and later. The preview stays open until you close it and has an **Open folder** button. **All formats and options** plays animated GIFs in the preview for motion exports. Choose an image format to save a still.
 - Choose **Export and post** to render at the same quality and pass the file to Android’s share sheet.
 - Android Back clears the editor selection first. Press it again to save and return Home. Pressing Back on Home minimizes the app.

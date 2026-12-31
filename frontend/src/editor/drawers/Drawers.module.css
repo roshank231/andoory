@@ -37,13 +37,47 @@
   height: 44px;
 }
 
+.gifPanel button {
+  min-height: 44px;
+}
+.gifHeading,
+.gifHeading a,
+.gifHeading span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.gifHeading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font: 600 13px / 1.4 var(--font-sans);
+  color: var(--ed-text);
+}
+.gifHeading a,
+.gifHeading button {
+  color: var(--ed-accent);
+  padding-inline: 4px;
+}
+.gifSetup {
+  display: grid;
+  gap: 6px;
+  padding: 4px 12px 8px;
+  margin-bottom: 14px;
+  border: 1px solid var(--ed-border);
+  border-radius: 14px;
+  background: var(--ed-surface-2);
+}
+.gifSetup .note {
+  margin: 2px 0 6px;
+}
 .gifSearch {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
   gap: 8px;
   margin-bottom: 14px;
 }
-.gifSearch input {
+.gifPanel input {
   width: 100%;
   min-height: 44px;
   padding: 0 10px;
@@ -53,45 +87,31 @@
   color: var(--ed-text);
   font: 400 16px / 1 var(--font-sans);
 }
-.gifSearch button {
-  min-height: 44px;
-}
-.gifSearch ~ .sources button {
-  min-height: 44px;
-}
 .gifResults {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 8px 0;
 }
-.gifResult {
-  overflow: hidden;
-  border: 1px solid var(--ed-border);
-  border-radius: 9px;
-  background: var(--ed-surface);
-  font: 500 12px / 1.4 var(--font-sans);
-}
-.gifResult a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 8px;
-  color: var(--ed-text-dim);
-}
 .gifTile {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overflow: hidden;
   width: 100%;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  padding: 0 0 6px;
+  border: 1px solid var(--ed-border);
+  border-radius: 10px;
+  background: var(--ed-surface);
   color: var(--ed-text);
-  font: inherit;
+  font: 500 12px / 1.4 var(--font-sans);
   text-align: left;
   cursor: pointer;
+  transition: transform var(--ed-dur), background var(--ed-dur);
 }
 .gifTile:active {
+  transform: scale(0.98);
   background: var(--ed-accent-glow);
 }
 .gifTile img {

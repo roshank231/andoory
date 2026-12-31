@@ -6,6 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'dist-android',
   android: {
     backgroundColor: '#251e2e',
+    loggingBehavior: 'none',
   },
   plugins: {
     SystemBars: { insetsHandling: 'native', style: 'LIGHT' },

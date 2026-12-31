@@ -6,7 +6,9 @@ The Android build uses Vite’s `android` mode. Capacitor bundles `frontend/dist
 
 The filesystem plugin stages exports in private cache. Quick export publishes the file to Android’s Downloads collection on Android 10 or later. The full export workflow uses the Storage Access Framework. Quick export uses that picker too on Android 7 through 9. **Export and post** passes the same rendered file through a read-only FileProvider URI to Android's share sheet.
 
-The social size picker bundles selected entries from `backend/data/size_presets.json`, including the same safe zones and export suggestions. Live playback and the motion exporter use WebView’s `ImageDecoder`. Quick export picks GIF for animated images within GIF’s duration limit and adjusts resolution to the canvas size and estimated file size. Android accepts local GIFs up to 25 MiB. **Images → GIFs** uses the public [Wikimedia Commons Action API](https://www.mediawiki.org/wiki/API:Imageinfo) and imports public-domain or CC0 originals into the local asset library.
+The social size picker bundles selected entries from `backend/data/size_presets.json`, including the same safe zones and export suggestions. Live playback and the motion exporter use WebView’s `ImageDecoder`. Quick export picks GIF for animated images within GIF’s duration limit and adjusts resolution to the canvas size and estimated file size. Android accepts local GIFs up to 25 MiB.
+
+**Images → GIFs** uses the [KLIPY search API](https://docs.klipy.com/gifs-api/gifs-search-api) with a user-supplied app key. A trending request validates a new key before replacing a working one. The Android plugin encrypts the key using Android Keystore. The app sends a random installation identifier, language and search query to KLIPY. Designs and backups store the selected media URL. KLIPY media stays online under the [provider’s API terms](https://klipy.com/support/api-terms). Local GIF uploads come from the on-device asset library.
 
 ## Smoke check
 
@@ -17,6 +19,7 @@ The social size picker bundles selected entries from `backend/data/size_presets.
 5. Touch and hold a card in **My designs**. Check that it moves slightly and a small menu opens beside it. Releasing should keep the menu open without selecting text or activating an action. Duplicate and rename the design, pin it ahead of newer edits, and check that Delete asks for confirmation. Use **File → Export project backup**, then use the **Restore project** icon to open the exported `.doory` file.
 6. Snap an image to the bottom and right edges of the canvas. Hold the image to open its compact action menu. Mirror, rotate and lock the image. Hold the locked image to unlock it, then duplicate and delete one copy.
 7. Choose **Export and post** and verify the Android share sheet includes the rendered file. Use Android Back to dismiss the sheet, clear the object selection, return Home after saving, and minimize the app from Home.
+8. Open **Images → GIFs** offline and add a previously uploaded GIF. Reconnect, save your KLIPY app key, search and add an animated result. Disable online GIFs, reopen the drawer and re-enable search. Check that the saved key works after relaunching.
 
 Increment Android’s `versionCode` and `versionName` in `frontend/android/app/build.gradle` for each release. Tag the repository after a smoke check and attach the APK and change notes to the corresponding GitHub release.
 

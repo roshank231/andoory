@@ -16,6 +16,7 @@ interface TestObject {
 }
 
 interface TestEditor {
+  persistence: { saveNow(): Promise<void> }
   state: { activePageId: string; zoom: number; selection: { ids: string[] } }
   pageSizeOf(id: string): { width: number; height: number }
   clearSelection(): void
@@ -474,7 +475,59 @@ test('paints a GIF through the last pixel at all four page edges at high zoom', 
   }
 })
 
-test('imports a reusable search result and shares a moving export', async ({ page }) => {
+async function mockGifSettings(page: Page) {
+  // Substitute just the native preference bridge. Search and insertion run in the real Android UI.
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      Capacitor: {
+        PluginHeaders: [{ name: 'GifSettings', methods: ['read', 'write', 'connection'].map((name) => ({ name, rtype: 'promise' })) }],
+        nativePromise: async (_plugin: string, method: string, options: object) => {
+          if (method === 'connection') return { online: navigator.onLine }
+          const prefs = JSON.parse(sessionStorage.getItem('fakeGifSettings') ?? '{"disabled":false}')
+          if (method === 'read') return prefs
+          sessionStorage.setItem('fakeGifSettings', JSON.stringify({ ...prefs, ...options }))
+        },
+      },
+    })
+  })
+}
+
+test('disables online GIFs, re-enables setup and shows uploaded GIFs while offline', async ({ page, context }) => {
+  await mockGifSettings(page)
+  await openSquare(page)
+  await page.getByTestId('ed-add-entry-image').tap()
+  for (const name of ['first.gif', 'second.gif']) {
+    const chosen = page.waitForEvent('filechooser')
+    await page.getByTestId('upload-zone').tap()
+    await (await chosen).setFiles({ name, mimeType: 'image/gif', buffer: gif })
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+  }
+  const tab = page.getByRole('tab', { name: 'GIFs' })
+  const key = page.getByLabel('KLIPY API key')
+  await tab.tap()
+  await expect(page.getByRole('link', { name: 'Get a key' })).toHaveAttribute('href', 'https://partner.klipy.com/')
+  await page.getByRole('button', { name: 'Disable online GIFs' }).tap()
+  await expect(key).toHaveCount(0)
+  await page.reload()
+  await page.getByTestId('ed-add-entry-image').tap()
+  await tab.tap()
+  await expect(page.getByRole('region', { name: 'Recent GIFs' }).getByRole('button').first()).toHaveAccessibleName('Add second.gif')
+  await page.getByRole('button', { name: 'Enable online GIFs' }).tap()
+  await expect(key).toBeVisible()
+  await context.setOffline(true)
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible()
+  await expect(key).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add first.gif' }).tap()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toMatch(/^idb:\/\//)
+  await page.getByTestId('ed-add-entry-image').tap()
+  await tab.tap()
+  await expect(key).toHaveCount(0)
+  await context.setOffline(false)
+  await expect(key).toBeVisible()
+})
+
+test('validates a KLIPY key, persists preferences and shares a linked animated result', async ({ page, context }) => {
+  await mockGifSettings(page)
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'canShare', { value: () => true })
     Object.defineProperty(navigator, 'share', {
@@ -487,34 +540,55 @@ test('imports a reusable search result and shares a moving export', async ({ pag
       },
     })
   })
-  const url = 'https://upload.wikimedia.org/wikipedia/commons/test/Test_loop.gif'
-  const thumb = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/test/Test_loop.gif/250px-Test_loop.gif'
-  const searchInfo = {
-    mime: 'image/gif', size: gif.length, url, thumburl: thumb, metadata: [{ name: 'frameCount', value: 2 }],
-    descriptionurl: 'https://commons.wikimedia.org/wiki/File:Test_loop.gif',
-  }
-  await page.route('https://commons.wikimedia.org/w/api.php?*', (route) => route.fulfill({
-    json: { query: { pages: [
-      { title: 'File:Test_loop.gif', imageinfo: [{ ...searchInfo, extmetadata: { License: { value: 'cc0' } } }] },
-      { title: 'File:Restricted.gif', imageinfo: [{ ...searchInfo, extmetadata: { License: { value: 'cc-by-sa-4.0' } } }] },
-      { title: 'File:Still.gif', imageinfo: [{ ...searchInfo, metadata: [{ name: 'frameCount', value: 1 }], extmetadata: { License: { value: 'cc0' } } }] },
-    ] } },
-    headers: { 'Access-Control-Allow-Origin': '*' },
-  }))
-  await page.route(url, (route) => route.fulfill({ body: gif, contentType: 'image/gif', headers: { 'Access-Control-Allow-Origin': '*' } }))
-  await page.route(thumb, (route) => route.fulfill({ body: gif, contentType: 'image/gif' }))
+  const url = 'https://static.klipy.com/ii/test/loop.gif'
+  const thumb = 'https://static.klipy.com/ii/test/small.gif'
+  const headers = { 'Access-Control-Allow-Origin': '*' }
+  await page.route('https://api.klipy.com/**', (route) => {
+    const api = new URL(route.request().url())
+    if (!api.pathname.startsWith('/api/v1/test-key/gifs/')) return route.fulfill({ status: 404, headers, json: { result: false } })
+    const title = api.searchParams.get('q') === 'loop' ? 'Test loop' : 'Trending clip'
+    const item = { type: 'gif', title, file: { hd: { gif: { url } }, sm: { gif: { url: thumb } } } }
+    return route.fulfill({ headers, json: { result: true, data: { data: [item], has_next: false } } })
+  })
+  await page.route(url, (route) => route.fulfill({ body: gif, contentType: 'image/gif', headers }))
+  await page.route(thumb, (route) => route.fulfill({ body: gif, contentType: 'image/gif', headers }))
   await page.goto('/create?w=192&h=192')
   await expect(page.locator('canvas.upper-canvas')).toBeVisible()
-  await page.getByTestId('ed-add-entry-image').tap()
-  await page.getByRole('tab', { name: 'GIFs' }).tap()
-  await page.getByRole('searchbox', { name: 'Search GIFs' }).fill('loop')
+  const open = async () => {
+    await page.getByTestId('ed-add-entry-image').tap()
+    await page.getByRole('tab', { name: 'GIFs' }).tap()
+  }
+  await open()
+  const key = page.getByLabel('KLIPY API key')
+  await expect(key).toHaveAttribute('type', 'password')
+  await key.fill('wrong')
+  await page.getByRole('button', { name: 'Save key' }).tap()
+  await expect(page.getByText(/KLIPY rejected/)).toBeVisible()
+  await key.fill(' test-key ')
+  await page.getByRole('button', { name: 'Save key' }).tap()
+  await expect(page.getByRole('button', { name: 'Add Trending clip' })).toBeVisible()
+  await page.reload()
+  await open()
+  const search = page.getByRole('searchbox', { name: 'Search GIFs' })
+  await expect(search).toBeVisible()
+  await page.getByRole('button', { name: 'GIF settings' }).tap()
+  await page.getByRole('button', { name: 'Disable online GIFs' }).tap()
+  await page.getByRole('button', { name: 'Enable online GIFs' }).tap()
+  await expect(search).toBeVisible()
+  await context.setOffline(true)
+  await expect(search).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Recent GIFs' })).toBeVisible()
+  await context.setOffline(false)
+  await search.fill('loop')
   await page.getByRole('button', { name: 'Search', exact: true }).tap()
-  await expect(page.getByRole('button', { name: 'Add Restricted' })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add Still' })).toHaveCount(0)
   const result = page.getByRole('button', { name: 'Add Test loop' })
   await expect(result.locator('img')).toHaveAttribute('src', thumb)
   await result.tap()
-  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toMatch(/^idb:\/\//)
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toBe(url)
+  expect(await page.evaluate(() => JSON.stringify(window.__doory_collab?.engine.getDocument()))).not.toContain('test-key')
+  await page.evaluate(() => window.__doory_collab!.engine.persistence.saveNow())
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toBe(url)
   await page.getByTestId('ed-share').tap()
   const post = page.getByRole('menuitem', { name: /Export and post/ })
   await expect(post).toContainText('GIF · 192 × 192')
