@@ -16,6 +16,7 @@ const flat = {
   selectable: false,
   evented: false,
   objectCaching: false,
+  strokeWidth: 0,
 }
 
 export function backgroundToFill(bg: PageBackground): FillSpec {
@@ -60,9 +61,7 @@ export async function buildBackground(
   return { object: img, color: '#ffffff' }
 }
 
-/** Installs a built background and the page-sized clip on a canvas (live or static). */
-export function installBackground(canvas: StaticCanvas, built: BuiltBackground | null, width: number, height: number): void {
+export function installBackground(canvas: StaticCanvas, built: BuiltBackground | null): void {
   canvas.backgroundColor = built?.color ?? ''
   canvas.backgroundImage = built?.object
-  canvas.clipPath = new Rect({ originX: 'left', originY: 'top', left: 0, top: 0, width, height, absolutePositioned: true, excludeFromExport: true })
 }

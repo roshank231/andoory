@@ -10,6 +10,7 @@ interface TestObject {
   flipX: boolean
   lockMovementX: boolean
   getCenterPoint(): { x: number; y: number }
+  setCoords(): void
   calcTransformMatrix(): [number, number, number, number, number, number]
   getElement?: () => unknown
 }
@@ -19,7 +20,10 @@ interface TestEditor {
   pageSizeOf(id: string): { width: number; height: number }
   clearSelection(): void
   getDocument(): { pages: Array<{ objects: Array<{ src?: string }> }> }
-  activeView(): { canvas: { getObjects(): TestObject[] } } | undefined
+  activeView(): {
+    setLayout(zoom: number, win: { x: number; y: number; width: number; height: number }): void
+    canvas: { getObjects(): TestObject[]; renderAll(): void; getRetinaScaling(): number; lowerCanvasEl: HTMLCanvasElement }
+  } | undefined
 }
 
 declare global {
@@ -47,6 +51,7 @@ test('creates a design at the recommended offline social size', async ({ page })
   await page.route('**/api/v1/**', (route) => route.abort())
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Social media sizes' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Andoory', exact: true })).toBeVisible()
   await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
   expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBe(await page.locator('html').evaluate((root) => root.clientWidth))
   const mascot = page.getByRole('img', { name: 'Doory wearing an Android mascot onesie' })
@@ -428,6 +433,45 @@ test('opens the compact image actions, snaps to the painted edge, and saves on A
   await page.getByRole('region', { name: 'My designs' }).getByRole('link').first().tap()
   await expect(page.locator('canvas.upper-canvas')).toBeVisible()
   await expect.poll(async () => (await imageInfo())?.count).toBe(1)
+})
+
+test('paints a GIF through the last pixel at all four page edges at high zoom', async ({ page }) => {
+  await openSquare(page)
+  await page.getByTestId('ed-add-entry-image').tap()
+  const chosen = page.waitForEvent('filechooser')
+  await page.getByTestId('upload-zone').tap()
+  await (await chosen).setFiles({ name: 'edge-loop.gif', mimeType: 'image/gif', buffer: gif })
+  await page.getByRole('button', { name: 'edge-loop.gif' }).tap()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.activeView()?.canvas.getObjects()[0]?.getElement?.() instanceof HTMLCanvasElement)).toBe(true)
+  const corners = await page.evaluate(() => {
+    const engine = window.__doory_collab!.engine
+    engine.clearSelection()
+    const view = engine.activeView()!
+    const { canvas } = view
+    const size = engine.pageSizeOf(engine.state.activePageId)
+    const dpr = canvas.getRetinaScaling()
+    const image = canvas.getObjects()[0]
+    // Move the opaque GIF to each corner and inspect the live viewport after the page mask is applied.
+    return [1, 4, 8].flatMap((zoom) => [false, true].flatMap((right) => [false, true].map((bottom) => {
+      const [a, , , d] = image.calcTransformMatrix()
+      const width = image.width * a
+      const height = image.height * d
+      image.left = right ? size.width - width / 2 : width / 2
+      image.top = bottom ? size.height - height / 2 : height / 2
+      image.setCoords()
+      const x = (right ? size.width * zoom : 0) - 64
+      const y = (bottom ? size.height * zoom : 0) - 64
+      view.setLayout(zoom, { x, y, width: 128, height: 128 })
+      canvas.renderAll()
+      const edge = Math.round(64 * dpr)
+      const ctx = canvas.lowerCanvasEl.getContext('2d')!
+      const rgba = [...ctx.getImageData(edge - Number(right), edge - Number(bottom), 1, 1).data]
+      return { zoom, right, bottom, rgba }
+    })))
+  })
+  for (const { rgba, ...corner } of corners) {
+    expect([rgba[1], rgba[3]], JSON.stringify({ ...corner, rgba })).toEqual([0, 255])
+  }
 })
 
 test('imports a reusable search result and shares a moving export', async ({ page }) => {

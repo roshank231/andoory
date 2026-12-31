@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { APP_NAME } from './android'
 
 export interface PageMeta {
   /** "<title> · Doory". */
@@ -44,8 +45,8 @@ export function usePageMeta({ title, description, canonical, image, noindex }: P
   useEffect(() => {
     const undo: Array<() => void> = []
     const previousTitle = document.title
-    if (title) document.title = `${title} · Doory`
-    const shownTitle = title ? `${title} · Doory` : null
+    const shownTitle = title ? `${title} · ${APP_NAME}` : null
+    if (shownTitle) document.title = shownTitle
     if (description) {
       undo.push(setTag({ tag: 'meta', attr: 'name', key: 'description' }, description))
       undo.push(setTag({ tag: 'meta', attr: 'property', key: 'og:description' }, description))

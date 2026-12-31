@@ -156,9 +156,29 @@ function snapRect(object: FabricObject): Rect {
   return { left: x - width / 2, top: y - height / 2, width, height }
 }
 
+/** A cached Fabric clip is downsampled on large pages and blurs the edges when zoomed.
+ * Clip the live background and artwork directly, restoring the context before the handles. */
+class ArtboardCanvas extends Canvas {
+  pageSize: PageSize = { width: 1, height: 1 }
+
+  override _renderBackground(ctx: CanvasRenderingContext2D): void {
+    const [scaleX, , , scaleY, left, top] = this.viewportTransform
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(left, top, this.pageSize.width * scaleX, this.pageSize.height * scaleY)
+    ctx.clip()
+    super._renderBackground(ctx)
+  }
+
+  override _renderOverlay(ctx: CanvasRenderingContext2D): void {
+    ctx.restore()
+    super._renderOverlay(ctx)
+  }
+}
+
 export class PageCanvas {
   private readonly animatedImages: AnimatedImages | null
-  readonly canvas: Canvas
+  readonly canvas: ArtboardCanvas
   readonly tableEditing: TableEditing
   readonly pageId: string
   loadedPage: DocPage
@@ -205,7 +225,7 @@ export class PageCanvas {
     const el = document.createElement('canvas')
     el.setAttribute('aria-hidden', 'true')
     container.appendChild(el)
-    this.canvas = new Canvas(el, {
+    this.canvas = new ArtboardCanvas(el, {
       width: 1,
       height: 1,
       preserveObjectStacking: true,
@@ -221,6 +241,7 @@ export class PageCanvas {
       // Handles are drawn after the page clip, so the ones that hang past the page stay visible.
       controlsAboveOverlay: true,
     })
+    this.canvas.pageSize = size
     this.animatedImages = ANDROID_BUILD ? new AnimatedImages(this.canvas) : null
     this.dragCache = new DragLayerCache(this.canvas)
     this.tableEditing = new TableEditing(this.canvas, host, this.pageId)
@@ -490,12 +511,13 @@ export class PageCanvas {
   private async applyBackground(bg: DocPage['background']): Promise<void> {
     const built = await buildBackground(bg, this.size.width, this.size.height, (s) => this.host.loadContext.resolveSrc(s))
     if (this.disposed) return
-    installBackground(this.canvas, built, this.size.width, this.size.height)
+    installBackground(this.canvas, built)
   }
 
   /** Re-sizes the artboard (background + clip). Objects are positioned by the caller. */
   async resize(size: PageSize, page: DocPage): Promise<void> {
     this.size = size
+    this.canvas.pageSize = size
     await this.applyBackground(page.background)
     this.canvas.requestRenderAll()
   }

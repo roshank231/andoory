@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Doory Android</string>
-    <string name="title_activity_main">Doory Android</string>
+    <string name="app_name">Andoory</string>
+    <string name="title_activity_main">@string/app_name</string>
     <string name="package_name">io.github.roshank231.doory</string>
     <string name="custom_url_scheme">io.github.roshank231.doory</string>
 </resources>

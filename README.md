@@ -1,10 +1,12 @@
-# Doory Android
+<img src="frontend/src/assets/bunny-android-onesie.webp" align="right" width="88" alt="Andoory mascot in an Android onesie">
 
-Doory Android is a touch-first port of the open-source Doory design editor. It bundles Doory’s React and Fabric.js editor in a Capacitor app, so you can make a poster, story, or social graphic without setting up a server.
+# Andoory
+
+Andoory is a touch-first Android port of the open-source [Doory design editor](https://github.com/shaongitbd/doory). Make a poster, story, or animated social post on your phone. The React and Fabric.js editor runs locally in Capacitor, so you can work offline.
 
 ## Install
 
-Grab the APK from [Releases](https://github.com/roshank231/doory-android/releases) and open it on a device running Android 7.0 or later with an up-to-date Android System WebView. The initial APK is a debug build for sideloading.
+Download the debug APK from [Releases](https://github.com/roshank231/andoory/releases/latest) and open it on a device running Android 7.0 or later with an up-to-date Android System WebView. If you have Doory Android installed, install Andoory over it to keep your local designs.
 
 ## Create and edit
 

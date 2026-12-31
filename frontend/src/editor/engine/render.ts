@@ -81,11 +81,9 @@ async function buildStaticCanvas(
     deserializeObjects(stillObjects(page.objects), ctx),
     transparent ? Promise.resolve(null) : buildBackground(page.background, frameWidth, frameHeight, (s) => ctx.resolveSrc(s)),
   ])
-  installBackground(canvas, background, frameWidth, frameHeight)
-  // Fabric counts a shape's default 1 px stroke width in its size even without a stroke, which would leave the first
-  // row and column of the page half covered: the background and the clip are exactly as large as the frame.
+  installBackground(canvas, background)
   if (background) {
-    background.object.set({ strokeWidth: 0, left: (background.object.left ?? 0) - bleed, top: (background.object.top ?? 0) - bleed })
+    background.object.set({ left: (background.object.left ?? 0) - bleed, top: (background.object.top ?? 0) - bleed })
     const fill = background.object.fill
     // A tiled picture keeps its phase relative to the page, not to the larger box.
     if (fill instanceof Pattern) {

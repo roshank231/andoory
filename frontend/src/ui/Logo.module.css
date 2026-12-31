@@ -8,6 +8,7 @@
 }
 
 .mark {
+  object-fit: contain;
   width: var(--logo-h);
   height: var(--logo-h);
   transform: rotate(-8deg);

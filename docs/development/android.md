@@ -1,4 +1,4 @@
-# Android development
+# Andoory development
 
 The [README](../../README.md#build-the-apk) has the SDK requirements and build commands.
 
@@ -18,6 +18,6 @@ The social size picker bundles selected entries from `backend/data/size_presets.
 6. Snap an image to the bottom and right edges of the canvas. Hold the image to open its compact action menu. Mirror, rotate and lock the image. Hold the locked image to unlock it, then duplicate and delete one copy.
 7. Choose **Export and post** and verify the Android share sheet includes the rendered file. Use Android Back to dismiss the sheet, clear the object selection, return Home after saving, and minimize the app from Home.
 
-Increment Android’s `versionCode` and `versionName` in `frontend/android/app/build.gradle` for each release. Tag the private repository after a smoke check and attach the APK and change notes to the corresponding GitHub release.
+Increment Android’s `versionCode` and `versionName` in `frontend/android/app/build.gradle` for each release. Tag the repository after a smoke check and attach the APK and change notes to the corresponding GitHub release.
 
 From `frontend`, use `npm run e2e:android` for the offline catalogue, animated upload, and touch regression checks in Chromium.

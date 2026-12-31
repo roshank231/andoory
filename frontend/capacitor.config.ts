@@ -2,10 +2,10 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
   appId: 'io.github.roshank231.doory',
-  appName: 'Doory Android',
+  appName: 'Andoory',
   webDir: 'dist-android',
   android: {
-    backgroundColor: '#fffaf3',
+    backgroundColor: '#251e2e',
   },
   plugins: {
     SystemBars: { insetsHandling: 'native', style: 'LIGHT' },

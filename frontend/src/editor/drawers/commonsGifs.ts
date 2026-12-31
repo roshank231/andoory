@@ -41,7 +41,7 @@ export async function searchCommonsGifs(query: string, signal: AbortSignal, offs
     gsrsearch: `${query.trim().slice(0, 100)} ${conditions}`, prop: 'imageinfo', iiprop: 'url|mime|size|metadata|extmetadata', iiurlwidth: '176',
     iiextmetadatafilter: 'License|LicenseShortName|Restrictions', ...(offset === undefined ? {} : { gsroffset: String(offset) }),
   }).toString()
-  const response = await fetch(url, { signal, credentials: 'omit', headers: { 'Api-User-Agent': 'DooryAndroid/0.5 (https://github.com/roshank231/doory-android)' } })
+  const response = await fetch(url, { signal, credentials: 'omit', headers: { 'Api-User-Agent': 'Andoory/0.5 (https://github.com/roshank231/andoory)' } })
   if (!response.ok) throw new Error('GIF search is unavailable.')
   const result = await response.json() as {
     error?: unknown
