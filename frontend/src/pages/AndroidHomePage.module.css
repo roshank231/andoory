@@ -235,3 +235,10 @@
   flex: none;
   color: var(--color-text-muted);
 }
+.homeBack {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: inherit;
+}

@@ -19,6 +19,8 @@ export interface MenuItem {
   separator?: boolean
   /** A small label over the items that follow it (not focusable). */
   heading?: boolean
+  /** An interactive control that stays open while its value changes. */
+  control?: ReactNode
   /** A tile: the label over the hint, in a grid of three with the tiles next to it. */
   tile?: boolean
   /** A highlighted row with this short badge at the start (a file type), the hint under the label and the icon at the end. */
@@ -41,7 +43,9 @@ interface MenuProps {
 export function Menu({ items, label, at, anchorRef, onClose, className }: MenuProps) {
   const root = usePortalRoot()
   const ref = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => { closeRef.current = onClose }, [onClose])
 
   useLayoutEffect(() => {
     const panel = ref.current
@@ -60,22 +64,28 @@ export function Menu({ items, label, at, anchorRef, onClose, className }: MenuPr
       setPos({ left, top })
     }
     place()
+    const resize = new ResizeObserver(place)
+    resize.observe(panel)
     window.addEventListener('resize', place)
-    return () => window.removeEventListener('resize', place)
+    return () => {
+      resize.disconnect()
+      window.removeEventListener('resize', place)
+    }
   }, [at, anchorRef, items.length])
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')?.focus({ preventScroll: true })
+    const first = ref.current?.querySelector<HTMLElement>('input[type=range], [role^="menuitem"]:not([aria-disabled="true"])')
+    first?.focus({ preventScroll: true })
     const onDown = (e: PointerEvent): void => {
       const target = e.target as Node
       if (ref.current?.contains(target) || anchorRef?.current?.contains(target)) return
-      onClose()
+      closeRef.current()
     }
     // Escape closes the menu even when focus is still on the control that opened it.
     const onKey = (e: KeyboardEvent): void => {
       if (e.key !== 'Escape' || e.defaultPrevented || ref.current?.contains(document.activeElement)) return
       e.stopPropagation()
-      onClose()
+      closeRef.current()
       anchorRef?.current?.focus()
     }
     document.addEventListener('pointerdown', onDown, true)
@@ -84,7 +94,7 @@ export function Menu({ items, label, at, anchorRef, onClose, className }: MenuPr
       document.removeEventListener('pointerdown', onDown, true)
       document.removeEventListener('keydown', onKey, true)
     }
-  }, [onClose, anchorRef])
+  }, [anchorRef])
 
   const move = (dir: 1 | -1 | 'first' | 'last'): void => {
     const nodes = [...(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])') ?? [])]
@@ -98,6 +108,7 @@ export function Menu({ items, label, at, anchorRef, onClose, className }: MenuPr
   }
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
+    if (e.target instanceof HTMLInputElement && e.key !== 'Escape') return
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault()
@@ -139,6 +150,8 @@ export function Menu({ items, label, at, anchorRef, onClose, className }: MenuPr
           <div key={entry[0].id} className={styles.tiles}>
             {entry.map((item) => renderItem(item, onClose))}
           </div>
+        ) : entry.control ? (
+          <div key={entry.id} role="none">{entry.control}</div>
         ) : entry.separator ? (
           <div key={entry.id} role="separator" className={styles.sep} />
         ) : entry.heading ? (

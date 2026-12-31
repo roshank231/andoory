@@ -165,6 +165,7 @@ export const EditorApp = forwardRef<EditorHandle, EditorAppProps>(function Edito
   useEffect(() => {
     if (!ANDROID_BUILD || !root) return
     const back = (event: Event): void => {
+      if (event.defaultPrevented) return
       if (engine.state.selection.ids.length === 0 && !engine.state.ui.cropping) return
       event.preventDefault()
       if (engine.state.ui.cropping) engine.crop.cancel()

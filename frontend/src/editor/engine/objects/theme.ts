@@ -2,7 +2,8 @@
  * Canvas selection styling driven by the design tokens. Colours are read from CSS custom properties at
  * runtime so light/dark themes (and any future theme) are followed without hard-coded values.
  */
-import { type Canvas, FabricObject } from 'fabric'
+import { type Canvas, FabricImage, FabricObject, type Point } from 'fabric'
+import { ANDROID_BUILD } from '@/lib/android'
 
 export interface CanvasTheme {
   selection: string
@@ -37,7 +38,8 @@ export function readCanvasTheme(el: Element = document.documentElement): CanvasT
 }
 
 /** Selection style props applied to every object (so handles follow the theme). */
-export function selectionStyle(theme: CanvasTheme): Partial<FabricObject> {
+export function selectionStyle(theme: CanvasTheme, object?: FabricObject): Partial<FabricObject> {
+  const flush = ANDROID_BUILD && object instanceof FabricImage
   return {
     borderColor: theme.selection,
     cornerColor: '#ffffff',
@@ -48,8 +50,9 @@ export function selectionStyle(theme: CanvasTheme): Partial<FabricObject> {
     touchCornerSize: 30,
     borderScaleFactor: 1.5,
     borderOpacityWhenMoving: 0.5,
-    // The selection border sits 2 px outside the object (text gets more, see PageCanvas).
-    padding: 2,
+    padding: flush ? 0 : 2,
+    // Fabric reserves the default stroke in the control geometry even when it paints no stroke.
+    ...(flush && !object.stroke ? { strokeWidth: 0 } : {}),
     lockSkewingX: true,
     lockSkewingY: true,
     snapAngle: 15,
@@ -62,15 +65,27 @@ export function applyThemeDefaults(theme: CanvasTheme): void {
   Object.assign(FabricObject.ownDefaults, selectionStyle(theme))
 }
 
+/** Fabric adds the border width to its rectangle. Centre the line on the painted image edge. */
+export function strokeImageSelection(this: FabricImage, ctx: CanvasRenderingContext2D, size: Point): void {
+  const width = Math.max(0, size.x - this.borderScaleFactor)
+  const height = Math.max(0, size.y - this.borderScaleFactor)
+  ctx.strokeRect(-width / 2, -height / 2, width, height)
+}
+
 /** Re-styles the objects already on a canvas, plus the marquee. */
 export function applyThemeToCanvas(canvas: Canvas, theme: CanvasTheme): void {
   canvas.selectionColor = withAlpha(theme.selection, 0.1)
   canvas.selectionBorderColor = theme.selection
   canvas.selectionLineWidth = 1
-  const style = selectionStyle(theme)
-  for (const o of canvas.getObjects()) o.set(style)
+  for (const o of canvas.getObjects()) {
+    o.set(selectionStyle(theme, o))
+    o.setCoords()
+  }
   const active = canvas.getActiveObject()
-  if (active) active.set(style)
+  if (active) {
+    active.set(selectionStyle(theme, active))
+    active.setCoords()
+  }
   canvas.requestRenderAll()
 }
 

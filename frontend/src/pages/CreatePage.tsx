@@ -12,6 +12,8 @@ import { createBlankDocument } from '@/lib/document'
 import { createLocalDesign } from '@/lib/local'
 import { usePageMeta } from '@/lib/usePageMeta'
 import { LocalStorageFullError } from '@/lib/local'
+import { safeSetItem } from '@/lib/storage'
+import { LAST_SOCIAL_PLATFORM } from './SocialSizePicker'
 import { EmptyState, Button } from '@/ui'
 import { TriangleAlert } from 'lucide-react'
 
@@ -90,6 +92,11 @@ async function createGuestDesign(spec: CreateSpec | TemplateSpec): Promise<strin
     return `/local/${local.id}`
   }
   const local = await createLocalDesign({ title: spec.title, document: createBlankDocument(spec.width, spec.height, { unit: spec.unit, presetId: spec.presetId }) })
+  if (ANDROID_BUILD && spec.presetId) {
+    const platform = getSizePresets().groups.find(({ slug }) => slug === 'social')?.children
+      .find(({ presets }) => presets.some(({ id }) => id === spec.presetId))
+    if (platform) safeSetItem(LAST_SOCIAL_PLATFORM, platform.slug)
+  }
   return `/local/${local.id}`
 }
 

@@ -342,3 +342,12 @@
     animation: none;
   }
 }
+.viewAll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 8px;
+  min-height: 44px;
+  color: inherit;
+  font-weight: 600;
+}

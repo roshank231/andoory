@@ -28,6 +28,14 @@
   border-left-color: var(--color-success);
 }
 
+:global([data-android]) .toast[data-variant='success'] {
+  pointer-events: none;
+}
+
+:global([data-android]) .toast[data-variant='success'] button {
+  pointer-events: auto;
+}
+
 .toast[data-variant='warning'] {
   border-left-color: var(--color-warning);
 }

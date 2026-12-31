@@ -19,7 +19,9 @@ The social size picker bundles selected entries from `backend/data/size_presets.
 5. Touch and hold a card in **My designs**. Check that it moves slightly and a small menu opens beside it. Releasing should keep the menu open without selecting text or activating an action. Duplicate and rename the design, pin it ahead of newer edits, and check that Delete asks for confirmation. Use **File → Export project backup**, then use the **Restore project** icon to open the exported `.doory` file.
 6. Snap an image to the bottom and right edges of the canvas. Hold the image to open its compact action menu. Mirror, rotate and lock the image. Hold the locked image to unlock it, then duplicate and delete one copy.
 7. Choose **Export and post** and verify the Android share sheet includes the rendered file. Use Android Back to dismiss the sheet, clear the object selection, return Home after saving, and minimize the app from Home.
-8. Open **Images → GIFs** offline and add a previously uploaded GIF. Reconnect, save your KLIPY app key, search and add an animated result. Disable online GIFs, reopen the drawer and re-enable search. Check that the saved key works after relaunching.
+8. Open **Images → GIFs** offline and add a GIF already used in a design. Reconnect, expand **Search GIFs**, save your KLIPY app key, then search and add an animated result. Pin it in **Recent GIFs**, reopen the app and verify the pin. Press Android Back with search open to return to the gallery.
+9. Check the three Quick export settings and compare the estimates. Export a short GIF on a canvas greater than 1,080 px on its longest edge. Check the downloaded dimensions and displayed file size at Highest.
+10. Create a template from a design. Open it to make a copy, then edit the original using the hold menu. Reopen both to verify they save independently. Delete the template and its designs and check that the original upload remains in the library.
 
 Increment Android’s `versionCode` and `versionName` in `frontend/android/app/build.gradle` for each release. Tag the repository after a smoke check and attach the APK and change notes to the corresponding GitHub release.
 

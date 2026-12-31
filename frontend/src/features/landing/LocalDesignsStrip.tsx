@@ -1,12 +1,12 @@
 import { msg } from '@/i18n/catalog'
-import { ArchiveRestore, Copy, PencilLine, Pin, PinOff, Trash2 } from 'lucide-react'
+import { ArchiveRestore, Copy, FilePlus2, PencilLine, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { signupOpen } from '@/features/auth/siteAccess'
 import { Accent } from '@/features/marketing/PageIntro'
 import { ANDROID_BUILD } from '@/lib/android'
-import { deleteLocalDesign, listLocalDesigns, localRepository, type LocalDesignSummary } from '@/lib/local'
+import { deleteLocalDesign, localRepository, type LocalDesignSummary } from '@/lib/local'
 import { importLocalProject } from '@/lib/local/projectArchive'
 import { formatRelative } from '@/lib/time'
 import { guardHoldRelease, touchFeedback } from '@/lib/touchFeedback'
@@ -14,7 +14,7 @@ import { useBlobUrl } from '@/lib/useBlobUrl'
 import { Button, ConfirmDialog, Dialog, IconButton, Input, Menu, MenuItem, MenuLabel, MenuSeparator, Thumbnail, useToast } from '@/ui'
 import styles from './LocalDesignsStrip.module.css'
 
-function LocalCard({ design, onDelete, onActions, actionsOpen }: { design: LocalDesignSummary; onDelete(design: LocalDesignSummary): void; onActions(design: LocalDesignSummary, anchor: HTMLElement): void; actionsOpen: boolean }) {
+function LocalCard({ design, onDelete, onActions, actionsOpen, onUseTemplate }: { design: LocalDesignSummary; onDelete(design: LocalDesignSummary): void; onActions(design: LocalDesignSummary, anchor: HTMLElement): void; actionsOpen: boolean; onUseTemplate?: () => void }) {
   const url = useBlobUrl(design.thumbnail)
   const title = design.title || 'Untitled design'
   const press = useRef<{ x: number; y: number; timer: number } | null>(null)
@@ -43,7 +43,7 @@ function LocalCard({ design, onDelete, onActions, actionsOpen }: { design: Local
   }
   return (
     <li className={styles.card} data-pinned={design.pinnedAt !== undefined || undefined} data-actions-open={actionsOpen || undefined}>
-      <Link ref={link} to={`/local/${design.id}`} className={styles.link} {...(ANDROID_BUILD ? {
+      <Link ref={link} to={onUseTemplate ? '/' : `/local/${design.id}`} className={styles.link} {...(ANDROID_BUILD ? {
         'aria-keyshortcuts': 'Shift+F10 ContextMenu',
         onPointerDown: (event: React.PointerEvent) => {
           if (!event.isPrimary) return
@@ -62,7 +62,12 @@ function LocalCard({ design, onDelete, onActions, actionsOpen }: { design: Local
         onContextMenu: (event: React.MouseEvent) => { event.preventDefault(); showActions(press.current !== null) },
         onDragStart: (event: React.DragEvent) => event.preventDefault(),
         onClick: (event: React.MouseEvent) => {
-          if (ignoreClick.current && event.detail !== 0) event.preventDefault()
+          if (ignoreClick.current && event.detail !== 0) {
+            event.preventDefault()
+          } else if (onUseTemplate) {
+            event.preventDefault()
+            onUseTemplate()
+          }
         },
         onKeyDown: (event: React.KeyboardEvent) => {
           if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return
@@ -123,9 +128,10 @@ function RestoreProjectButton({ quiet = false, iconOnly = false }: { quiet?: boo
 }
 
 /** Guests can’t reach a dashboard, so designs saved in this browser are listed on the landing page. */
-export function LocalDesignsStrip() {
+export function LocalDesignsStrip({ full = false, templates = false }: { full?: boolean; templates?: boolean }) {
   const { config } = useAuth()
   const { toast } = useToast()
+  const navigate = useNavigate()
   const [designs, setDesigns] = useState<LocalDesignSummary[]>([])
   const [pending, setPending] = useState<LocalDesignSummary | null>(null)
   const [actionMenu, setActionMenu] = useState<{ design: LocalDesignSummary; anchor: HTMLElement } | null>(null)
@@ -137,21 +143,26 @@ export function LocalDesignsStrip() {
 
   const refresh = useCallback(async () => {
     try {
-      setDesigns(await listLocalDesigns())
+      setDesigns(await localRepository.listDesigns(templates ? 'template' : undefined))
     } catch {
       setDesigns([])
     }
-  }, [])
+  }, [templates])
 
   useEffect(() => {
     let active = true
-    listLocalDesigns()
-      .then((list) => active && setDesigns(list))
-      .catch(() => active && setDesigns([]))
+    const update = () => {
+      void localRepository.listDesigns(templates ? 'template' : undefined)
+        .then((list) => active && setDesigns(list))
+        .catch(() => active && setDesigns([]))
+    }
+    update()
+    const unsubscribe = localRepository.subscribe(update)
     return () => {
       active = false
+      unsubscribe()
     }
-  }, [])
+  }, [templates])
 
   const change = async (work: () => Promise<void>, message: string): Promise<boolean> => {
     if (busy) return false
@@ -163,7 +174,7 @@ export function LocalDesignsStrip() {
       toast({ title: message, variant: 'success' })
       return true
     } catch {
-      toast({ title: msg('Couldn’t update the design'), description: msg('Please try again.'), variant: 'error' })
+      toast({ title: templates ? msg('Couldn’t update the template') : msg('Couldn’t update the design'), description: msg('Please try again.'), variant: 'error' })
       return false
     } finally {
       setBusy(false)
@@ -181,18 +192,16 @@ export function LocalDesignsStrip() {
   }
 
   return (
-    <section id="local-designs" className={styles.section} aria-labelledby="local-designs-title">
+    <section id={templates ? 'local-templates' : 'local-designs'} className={styles.section} aria-labelledby={templates ? 'local-templates-title' : 'local-designs-title'}>
       <div className={styles.panel}>
         <div className={styles.headerRow}>
           <header className={styles.header}>
             {ANDROID_BUILD ? null : <p className={styles.eyebrow}>{msg("on this device")}</p>}
-            <h2 id="local-designs-title" className={styles.heading}>
-              {ANDROID_BUILD ? msg('My designs') : <>{msg("Pick up where you ")}<Accent>{msg("left off")}</Accent></>}
+            <h2 id={templates ? 'local-templates-title' : 'local-designs-title'} className={styles.heading}>
+              {templates ? msg('Templates') : ANDROID_BUILD ? msg('My designs') : <>{msg("Pick up where you ")}<Accent>{msg("left off")}</Accent></>}
             </h2>
-            <p className={styles.lead}>
-              {ANDROID_BUILD
-                ? designs.length ? msg('Touch and hold a design for options.') : msg('Create a design or restore a Doory project.')
-                : msg("These designs are saved in this browser.")}
+            {!ANDROID_BUILD ? <p className={styles.lead}>
+              {msg("These designs are saved in this browser.")}
               {!ANDROID_BUILD && signupOpen(config) ? (
                 <>
                   {' '}
@@ -200,64 +209,80 @@ export function LocalDesignsStrip() {
                     {msg("Sign up")}</Link>{' '}
                   {msg("to keep them in your account and open them anywhere.")}
                 </>
-              ) : null}</p>
+              ) : null}</p> : null}
           </header>
-          <RestoreProjectButton iconOnly={ANDROID_BUILD} />
+          {!templates ? <RestoreProjectButton iconOnly={ANDROID_BUILD} /> : null}
         </div>
         {designs.length ? <ul className={styles.grid}>
-          {designs.map((design) => (
+          {(ANDROID_BUILD && !full && !templates ? designs.slice(0, 4) : designs).map((design) => (
             <LocalCard key={design.id} design={design} onDelete={setPending} actionsOpen={actions?.id === design.id}
-              onActions={(selected, anchor) => setActionMenu({ design: selected, anchor })} />
+              onActions={(selected, anchor) => setActionMenu({ design: selected, anchor })}
+              onUseTemplate={templates ? () => void change(async () => {
+                const copy = await localRepository.copyAs(design.id, design.title)
+                navigate(`/local/${copy.id}`)
+              }, msg('Design created')) : undefined} />
           ))}
-        </ul> : null}
+        </ul> : templates ? <p className={styles.lead}>{msg('Hold a design and choose Create template to save it here.')}</p> : null}
+        {ANDROID_BUILD && !full && !templates && designs.length > 4
+          ? <Link className={styles.viewAll} to="/my-designs" onClick={() => touchFeedback()}>{msg('View all designs')}</Link> : null}
       </div>
       {actionMenu && actions ? (
         <Menu open compact anchor={actionMenu.anchor} placement="top-start" label={actions.title || msg('Untitled design')}
           onOpenChange={() => setActionMenu(null)}>
           <MenuLabel>{actions.title || msg('Untitled design')}</MenuLabel>
+          {templates ? <MenuItem disabled={busy} icon={<PencilLine size={16} />} onSelect={() => {
+            touchFeedback()
+            navigate(`/local-template/${actions.id}`)
+          }}>{msg('Edit template')}</MenuItem> : null}
           <MenuItem disabled={busy} icon={<Copy size={16} />} onSelect={() => {
             const title = msg('{title} copy', { title: actions.title || msg('Untitled design') })
-            void change(() => localRepository.duplicateDesign(actions.id, title), msg('Design duplicated'))
-          }}>{msg('Duplicate')}</MenuItem>
+            void change(async () => {
+              if (templates) await localRepository.copyAs(actions.id, title, 'template')
+              else await localRepository.duplicateDesign(actions.id, title)
+            }, templates ? msg('Template cloned') : msg('Design duplicated'))
+          }}>{templates ? msg('Clone template') : msg('Duplicate')}</MenuItem>
           <MenuItem disabled={busy} icon={<PencilLine size={16} />} onSelect={() => {
             touchFeedback()
             setName(actions.title)
             setRenaming(actions)
-          }}>{msg('Rename')}</MenuItem>
-          <MenuItem disabled={busy} icon={actions.pinnedAt !== undefined ? <PinOff size={16} /> : <Pin size={16} />} onSelect={() => {
+          }}>{templates ? msg('Rename template') : msg('Rename')}</MenuItem>
+          {!templates ? <MenuItem disabled={busy} icon={actions.pinnedAt !== undefined ? <PinOff size={16} /> : <Pin size={16} />} onSelect={() => {
             const pinned = actions.pinnedAt === undefined
             void change(() => localRepository.setDesignPinned(actions.id, pinned), pinned ? msg('Design pinned') : msg('Design unpinned'))
-          }}>{actions.pinnedAt !== undefined ? msg('Unpin') : msg('Pin')}</MenuItem>
+          }}>{actions.pinnedAt !== undefined ? msg('Unpin') : msg('Pin')}</MenuItem> : null}
+          {!templates ? <MenuItem disabled={busy} icon={<FilePlus2 size={16} />} onSelect={() => {
+            void change(async () => { await localRepository.copyAs(actions.id, actions.title, 'template') }, msg('Template created'))
+          }}>{msg('Create template')}</MenuItem> : null}
           <MenuSeparator />
           <MenuItem danger disabled={busy} icon={<Trash2 size={16} />} onSelect={() => {
             touchFeedback()
             setPending(actions)
-          }}>{msg('Delete')}</MenuItem>
+          }}>{templates ? msg('Delete template') : msg('Delete')}</MenuItem>
         </Menu>
       ) : null}
       {renaming ? (
-        <Dialog open size="sm" title={msg('Rename design')} onClose={() => setRenaming(null)} dismissible={!busy} initialFocusRef={nameInput}
+        <Dialog open size="sm" title={templates ? msg('Rename template') : msg('Rename design')} onClose={() => setRenaming(null)} dismissible={!busy} initialFocusRef={nameInput}
           footer={<Button type="submit" form="rename-local-design" loading={busy} disabled={!name.trim()}>{msg('Save')}</Button>}>
           <form id="rename-local-design" onSubmit={async (event) => {
             event.preventDefault()
             const title = name.trim()
-            if (title && await change(() => localRepository.renameDesign(renaming.id, title), msg('Design renamed'))) setRenaming(null)
+            if (title && await change(() => localRepository.renameDesign(renaming.id, title), templates ? msg('Template renamed') : msg('Design renamed'))) setRenaming(null)
           }}>
-            <Input ref={nameInput} label={msg('Design name')} value={name} onChange={(event) => setName(event.target.value)} maxLength={160} />
+            <Input ref={nameInput} label={templates ? msg('Template name') : msg('Design name')} value={name} onChange={(event) => setName(event.target.value)} maxLength={160} />
           </form>
         </Dialog>
       ) : null}
       <ConfirmDialog
         open={pending !== null}
         title={`Delete “${pending?.title || 'Untitled design'}”?`}
-        description={ANDROID_BUILD ? msg('This removes the design from this device.') : msg("It’s stored only in this browser, so it can’t be recovered once deleted.")}
-        confirmLabel="Delete design"
+        description={templates ? msg('This removes the template from this device. Designs made from it are kept.') : ANDROID_BUILD ? msg('This removes the design from this device.') : msg("It’s stored only in this browser, so it can’t be recovered once deleted.")}
+        confirmLabel={templates ? msg('Delete template') : msg('Delete design')}
         tone="danger"
         loading={busy}
         onCancel={() => setPending(null)}
         onConfirm={async () => {
           if (!pending) return
-          if (await change(() => deleteLocalDesign(pending.id), msg('Design deleted'))) setPending(null)
+          if (await change(() => deleteLocalDesign(pending.id), templates ? msg('Template deleted') : msg('Design deleted'))) setPending(null)
         }}
       />
     </section>

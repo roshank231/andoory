@@ -5,6 +5,7 @@ import { msg } from '@/i18n/catalog'
 import { useContrast } from '@/lib/contrast'
 import { useSizePresets } from '@/lib/sizePresets'
 import { touchFeedback } from '@/lib/touchFeedback'
+import { safeGetItem, safeSetItem } from '@/lib/storage'
 import { getPageSize } from './engine/pageSizes'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useCollabState } from './collab/context'
@@ -18,7 +19,8 @@ import { contextMenuItems } from './contextMenuItems'
 import { DEFAULT_EXPORT_OPTIONS, exportFormats } from './engine/export/registry'
 import { type ExportChoice, describeChoice, designPreset, loadLastExport, saveLastExport, suggestionFor } from './engine/export/choices'
 import { copyPageAsPng, downloadFiles, runExport, saveQuickExport, shareQuickExport } from './engine/export/exporter'
-import { bestMotionChoice, quickStillChoice } from './engine/export/quickChoice'
+import { bestMotionChoice, quickStillChoice, QUICK_QUALITIES, QUICK_QUALITY_KEY, type QuickQuality } from './engine/export/quickChoice'
+import { formatBytes } from './engine/export/video/estimate'
 import { loadGifAssets } from './engine/export/video/gifSource'
 import { withFormat } from './engine/export/video/options'
 import { useExportGifs } from './hooks/useExportGifs'
@@ -134,6 +136,15 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   useSizePresets()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [quality, setQuality] = useState<QuickQuality>(() => {
+    const saved = safeGetItem(QUICK_QUALITY_KEY)
+    return QUICK_QUALITIES.find((item) => item === saved) ?? 'default'
+  })
+  const changeQuality = (value: QuickQuality) => {
+    touchFeedback()
+    setQuality(value)
+    safeSetItem(QUICK_QUALITY_KEY, value)
+  }
   const scan = useExportGifs(editor, doc, ANDROID_BUILD && open)
   const [overlay, setOverlay] = useState<QuickExportState | null>(null)
   const quickAbort = useRef<AbortController | null>(null)
@@ -150,7 +161,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   }, [])
 
   const quick = useCallback(
-    async (choice: ExportChoice, direct?: 'save' | 'post'): Promise<void> => {
+    async (choice: ExportChoice, direct?: 'save' | 'post', level: QuickQuality = quality): Promise<void> => {
       if (!direct && exportFormats.get(choice.formatId)?.controls.video) {
         editor.openDialog('download', { format: choice.formatId })
         return
@@ -158,6 +169,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
       setBusy(true)
       const notes: string[] = []
       const controller = new AbortController()
+      let rendered = false
       if (direct) {
         quickAbort.current = controller
         setOverlay({ progress: null })
@@ -167,12 +179,13 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
         const gifs = direct
           ? scan?.gifs ?? await loadGifAssets(doc.pages, editor.loadContext, signal)
           : undefined
-        const picked = gifs ? bestMotionChoice(doc, doc.pages.map((page, index) => ({ page, index })), gifs) ?? choice : choice
+        const picked = gifs ? bestMotionChoice(doc, doc.pages.map((page, index) => ({ page, index })), gifs, level) ?? choice : choice
         const run = (selected: ExportChoice) => runExport(editor, {
           formatId: selected.formatId, pages: { kind: 'all' }, options: selected.options, signal, gifs,
           onNote: (note) => notes.push(note),
           onProgress: direct ? (progress) => { if (!signal.aborted) setOverlay({ progress }) } : undefined,
         })
+        rendered = true
         const files = await run(picked).catch((error: unknown) => {
           if (direct && picked.formatId === 'mp4' && picked.options.video && (error as { code?: string })?.code === 'unsupported') {
             return run({ formatId: 'webm', options: { ...picked.options, video: withFormat(picked.options.video, 'webm') } })
@@ -195,16 +208,20 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
         }
         saveLastExport(picked)
       } catch (err) {
-        if (!controller.signal.aborted && (err as { name?: string })?.name !== 'AbortError') editor.toast(err instanceof Error && err.message ? err.message : t.dialog.downloadFailed, 'error')
+        if (!controller.signal.aborted && (err as { name?: string })?.name !== 'AbortError') {
+          if (direct && level === 'highest' && !rendered && scan?.gifs) {
+            setOverlay({ retry: direct, error: err instanceof Error ? err.message : t.dialog.downloadFailed })
+          } else editor.toast(err instanceof Error && err.message ? err.message : t.dialog.downloadFailed, 'error')
+        }
       } finally {
         if (direct) {
           quickAbort.current = null
-          setOverlay((current) => current && 'file' in current ? current : null)
+          setOverlay((current) => current && !('progress' in current) ? current : null)
         }
         setBusy(false)
       }
     },
-    [doc, editor, scan],
+    [doc, editor, quality, scan],
   )
 
   const copy = (): void => {
@@ -227,9 +244,10 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   const preset = open ? designPreset(editor) : null
   const suggested = preset ? suggestionFor(editor, preset) : null
   const scanGifs = scan?.gifs
-  const motion = ANDROID_BUILD && open && scanGifs ? bestMotionChoice(doc, doc.pages.map((page, index) => ({ page, index })), scanGifs) : null
-  const direct = ANDROID_BUILD && open ? motion ?? quickStillChoice(editor, suggested ?? undefined) : null
+  const motion = ANDROID_BUILD && open && scanGifs ? bestMotionChoice(doc, doc.pages.map((page, index) => ({ page, index })), scanGifs, quality) : null
+  const direct = ANDROID_BUILD && open ? motion ?? quickStillChoice(editor, suggested ?? undefined, quality) : null
   const quickHint = direct && scan ? `${describeChoice(direct)} · ${direct.dimensions}` : msg('Checking for motion…')
+  const labels = { low: msg('Low'), default: msg('Default'), highest: msg('Highest') }
   const last = open ? loadLastExport(editor) : null
   const tile = (id: keyof typeof t.topbar.formatHint): MenuItem[] => {
     if (!usable(id)) return []
@@ -239,6 +257,26 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   const items: MenuItem[] = [
     ...(canShare ? [{ id: 'share-people', label: t.topbar.shareWithPeople, hint: t.topbar.shareWithPeopleHint, icon: <Users size={16} aria-hidden="true" />, onSelect: share }, { id: 's-share', separator: true }] : []),
     { id: 'h-download', label: t.topbar.downloadHeading, heading: true },
+    ...(direct ? [{
+      id: 'quick-quality',
+      control: <div className={styles.exportQuality}>
+        <label htmlFor="quick-quality">{msg('Quick export quality')}</label>
+        <input id="quick-quality" type="range" min={0} max={2} step={1} value={QUICK_QUALITIES.indexOf(quality)}
+          aria-valuetext={labels[quality]} aria-describedby="quick-quality-size" onChange={(event) => {
+            changeQuality(QUICK_QUALITIES[Number(event.target.value)])
+          }} />
+        <div className={styles.qualityStops}>
+          {QUICK_QUALITIES.map((level) => <button type="button" key={level} aria-pressed={quality === level}
+            onClick={() => { if (quality !== level) changeQuality(level) }}>{labels[level]}</button>)}
+        </div>
+        <p id="quick-quality-size" role="status">
+          {!scan ? msg('Checking for motion…') : !scan.gifs ? msg('An estimated size is unavailable.')
+            : msg('{pixels} px · About {size}', { pixels: direct.dimensions, size: formatBytes(direct.bytes ?? 0) })}
+          {scan?.gifs && direct.reduced ? <small>{direct.reduced === 'size'
+            ? msg('Reduced to keep the GIF shareable.') : msg('Reduced for rendering on this device.')}</small> : null}
+        </p>
+      </div>,
+    }] : []),
     ...(direct ? [{
       id: 'suggested',
       label: msg('Quick export'),
@@ -306,9 +344,18 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
         <ChevronDown size={14} aria-hidden="true" className={styles.chevron} />
       </button>
       {open ? <Menu label={label} items={items} anchorRef={anchor} onClose={() => setOpen(false)} className={styles.shareMenu} /> : null}
-      {overlay ? <QuickExportOverlay state={overlay} onClose={closeQuick} /> : null}
+      {overlay ? <QuickExportOverlay state={overlay} onClose={closeQuick} onRetry={'retry' in overlay ? () => {
+        changeQuality('default')
+        const still = quickStillChoice(editor, suggestionForCurrentCanvas(), 'default')
+        void quick(still, overlay.retry, 'default')
+      } : undefined} /> : null}
     </>
   )
+
+  function suggestionForCurrentCanvas(): ExportChoice | undefined {
+    const current = designPreset(editor)
+    return current ? suggestionFor(editor, current) : undefined
+  }
 }
 
 function useWidth(ref: React.RefObject<HTMLElement | null>): number {

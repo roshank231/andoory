@@ -23,7 +23,7 @@ import { useToast } from '@/ui'
 type Load = { kind: 'loading' } | { kind: 'ready'; design: LocalDesign } | { kind: 'missing' } | { kind: 'error' }
 
 /** `/local/:localId`: the guest editor. Everything lives in this browser until the user signs up. */
-export default function LocalEditorPage() {
+export default function LocalEditorPage({ template = false }: { template?: boolean }) {
   const { localId = '' } = useParams()
   const navigate = useNavigate()
   const { status, config } = useAuth()
@@ -42,7 +42,7 @@ export default function LocalEditorPage() {
     getLocalDesign(localId)
       .then((design) => {
         if (!active) return
-        if (design) {
+        if (design && (design.kind === 'template') === template) {
           setTitle(design.title)
           setLoad({ kind: 'ready', design })
         } else setLoad({ kind: 'missing' })
@@ -51,7 +51,7 @@ export default function LocalEditorPage() {
     return () => {
       active = false
     }
-  }, [localId, attempt])
+  }, [localId, attempt, template])
 
   usePageMeta({ title: title || 'Design', noindex: true })
 
@@ -142,7 +142,8 @@ export default function LocalEditorPage() {
         onSaveStateChange={setSaveState}
         topBarStart={<EditorHomeLink to="/" />}
         topBarEnd={ANDROID_BUILD
-          ? storageMode === 'memory' && <span role="alert">{msg('Device storage unavailable')}</span>
+          ? <>{template ? <span data-template-editing="">{msg('Editing template')}</span> : null}
+            {storageMode === 'memory' ? <span role="alert">{msg('Device storage unavailable')}</span> : null}</>
           : <GuestBanner signedIn={status === 'authenticated'} memoryOnly={storageMode === 'memory'} busy={migration.active} onSave={() => void saveToAccount()} />}
       />
       <MigrationOverlay open={migration.active} progress={migration.progress} />

@@ -7,12 +7,12 @@ import styles from './AndroidHomePage.module.css'
 const logos = import.meta.glob<string>('./platform-icons/*.svg', { eager: true, query: '?url', import: 'default' })
 
 /** A native scrolling list with a copy on each side, so either end can wrap while it is idle. */
-export function SocialPlatformWheel({ platforms, onSelect }: { platforms: PresetGroup[]; onSelect(index: number): void }) {
+export function SocialPlatformWheel({ platforms, initialIndex = 0, onSelect }: { platforms: PresetGroup[]; initialIndex?: number; onSelect(index: number): void }) {
   const count = platforms.length
   const scroller = useRef<HTMLDivElement>(null)
   const track = useRef<HTMLDivElement>(null)
-  const current = useRef(count)
-  const [center, setCenter] = useState(count)
+  const current = useRef(count + initialIndex)
+  const [center, setCenter] = useState(count + initialIndex)
   const onSelectRef = useRef(onSelect)
   const moveTo = useCallback((position: number, smooth: boolean): void => {
     const view = scroller.current

@@ -1,5 +1,6 @@
 import { collectLocalAssetIds, newId } from '@/lib/document'
 import { safeGetItem, safeSetItem } from '@/lib/storage'
+import { ANDROID_BUILD } from '@/lib/android'
 import type { DoryDocument } from '@/types/document'
 import { createIndexedDbStore, createMemoryStore, mapStorageError, openDatabase, type LocalStore } from './store'
 import type { LocalAsset, LocalDesign, LocalDesignSummary, StorageMode, StorageUsage } from './types'
@@ -75,10 +76,10 @@ export class LocalRepository {
     return () => this.listeners.delete(listener)
   }
 
-  async listDesigns(): Promise<LocalDesignSummary[]> {
+  async listDesigns(kind?: 'template'): Promise<LocalDesignSummary[]> {
     const store = await this.store()
     const designs = await store.listDesigns()
-    return designs
+    return designs.filter((design) => design.kind === kind)
       .map((design) => ({
         id: design.id,
         title: design.title,
@@ -113,6 +114,7 @@ export class LocalRepository {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
       pinnedAt: existing?.pinnedAt,
+      kind: existing?.kind,
     }))
     void this.requestPersistence()
     return design!
@@ -130,13 +132,33 @@ export class LocalRepository {
     await this.updateDesign(id, (existing) => existing && ({ ...existing, title, updatedAt: Date.now() }))
   }
 
+  async copyAs(id: string, title: string, kind?: 'template'): Promise<LocalDesign> {
+    const source = await this.getDesign(id)
+    if (!source) throw new Error('The original is unavailable.')
+    const now = Date.now()
+    const copyId = newId()
+    const copy = await this.updateDesign(copyId, () => ({
+      id: copyId, title, kind, document: structuredClone(source.document), thumbnail: source.thumbnail,
+      createdAt: now, updatedAt: now,
+    }))
+    void this.requestPersistence()
+    return copy!
+  }
+
+  /** Document snapshots for seeding recent media from designs saved before this feature. */
+  async listMediaHistorySources(): Promise<LocalDesign[]> {
+    return (await this.store()).listDesigns()
+  }
+
   async setDesignPinned(id: string, pinned: boolean): Promise<void> {
     await this.updateDesign(id, (existing) => existing && ({ ...existing, pinnedAt: pinned ? existing.pinnedAt ?? Date.now() : undefined }))
   }
 
   private async updateDesign(id: string, update: Parameters<LocalStore['updateDesign']>[1]): Promise<LocalDesign | undefined> {
     try {
-      return await (await this.store()).updateDesign(id, update)
+      const design = await (await this.store()).updateDesign(id, update)
+      if (design) this.listeners.forEach((listener) => listener())
+      return design
     } catch (error) {
       throw mapStorageError(error)
     }
@@ -147,7 +169,8 @@ export class LocalRepository {
     const store = await this.store()
     const design = await store.getDesign(id)
     await store.deleteDesign(id)
-    if (design) await this.deleteAssetsIfUnused(collectLocalAssetIds(design.document))
+    this.listeners.forEach((listener) => listener())
+    if (design && !ANDROID_BUILD) await this.deleteAssetsIfUnused(collectLocalAssetIds(design.document))
   }
 
   /** Removes the given assets unless a remaining local design still references them. */

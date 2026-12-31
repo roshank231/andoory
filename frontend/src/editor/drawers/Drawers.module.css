@@ -93,38 +93,80 @@
   gap: 8px;
   margin: 8px 0;
 }
-.gifTile {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  overflow: hidden;
+.gifToggle {
   width: 100%;
-  min-width: 0;
-  padding: 0 0 6px;
+  margin-bottom: 10px;
+}
+.mediaTile {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1;
   border: 1px solid var(--ed-border);
-  border-radius: 10px;
-  background: var(--ed-surface);
-  color: var(--ed-text);
-  font: 500 12px / 1.4 var(--font-sans);
-  text-align: left;
-  cursor: pointer;
-  transition: transform var(--ed-dur), background var(--ed-dur);
-}
-.gifTile:active {
-  transform: scale(0.98);
-  background: var(--ed-accent-glow);
-}
-.gifTile img {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: contain;
+  border-radius: 12px;
   background: var(--ed-surface-2);
+  transition: transform var(--ed-dur);
 }
-.gifTile span {
-  overflow: hidden;
-  padding: 6px 8px 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.mediaTile:has(.mediaAdd:active) {
+  transform: scale(0.98);
+}
+.mediaAdd {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ed-text-dim);
+  cursor: pointer;
+}
+.mediaAdd img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+.mediaAdd img[data-contain] {
+  object-fit: contain;
+}
+.mediaPin {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.mediaPin span {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #1a1424d9;
+  color: white;
+}
+.mediaPin[aria-pressed='true'] span {
+  background: var(--ed-accent);
+  color: var(--color-on-accent, #fff);
+}
+.mediaPin:focus-visible,
+.mediaAdd:focus-visible {
+  outline: 2px solid var(--ed-accent);
+  outline-offset: -3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mediaTile {
+    transition: none;
+  }
 }
 
 .gridHelp {

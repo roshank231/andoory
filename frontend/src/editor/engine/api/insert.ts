@@ -4,6 +4,7 @@
  * the active page, selects it and records one history step.
  */
 import { type FabricImage, type FabricObject, IText, Point } from 'fabric'
+import { ANDROID_BUILD } from '@/lib/android'
 import type { AssetRef } from '@/types/adapter'
 import type { CropRect } from '../upscale/types'
 import type { ElementItem } from '@/types/api'
@@ -252,7 +253,7 @@ export class InsertApi {
   }
 
   async placeImage(
-    ref: { url: string; name: string; id?: string },
+    ref: { url: string; name: string; id?: string; preview?: string },
     at = this.center(),
     pageId = this.engine.state.activePageId,
     signal?: AbortSignal,
@@ -265,6 +266,7 @@ export class InsertApi {
     }
     asDory(img).name = ref.name
     await this.add([img], t.history.addImage, { pageId })
+    if (ANDROID_BUILD) await import('../../drawers/mediaHistory').then(({ recordGifUse }) => recordGifUse(ref)).catch(() => undefined)
   }
 
   /** Uploads files through the adapter and adds each as an image (file picker, drag-drop, paste). */

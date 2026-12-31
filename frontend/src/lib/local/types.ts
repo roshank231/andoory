@@ -9,6 +9,7 @@ export interface LocalDesign {
   createdAt: number
   updatedAt: number
   pinnedAt?: number
+  kind?: 'template'
 }
 
 /** Lightweight listing entry (no document body). */

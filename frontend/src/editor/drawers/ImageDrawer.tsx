@@ -2,6 +2,7 @@ import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { msg } from '@/i18n/catalog'
 import { ANDROID_BUILD } from '@/lib/android'
+import { touchFeedback } from '@/lib/touchFeedback'
 import type { AssetRef } from '@/types/adapter'
 import type { Asset } from '@/types/api'
 import { I } from '../chrome/icons'
@@ -17,6 +18,8 @@ import ed from '../chrome/ed.module.css'
 import styles from './Drawers.module.css'
 import { beginImageAssetDrag, endImageAssetDrag } from './imageAssetDrag'
 import { uploadToLibrary } from './uploads'
+import { MediaTile } from './MediaTile'
+import { readMediaHistory, toggleMediaPin } from './mediaHistory'
 
 function toRef(a: Asset): AssetRef {
   return { id: a.id, url: a.url, thumbUrl: a.thumb_url, width: a.width, height: a.height, name: a.name, kind: a.kind }
@@ -59,6 +62,7 @@ function UploadsTab({ close }: PanelProps) {
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const [over, setOver] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [pins, setPins] = useState(() => ANDROID_BUILD ? readMediaHistory().pins : {})
 
   const sessionIds = new Set(session.map((u) => u.id))
   const images: AssetRef[] = [...session, ...library.items.filter((a) => !sessionIds.has(a.id)).map(toRef)].filter((a) => !removed.has(a.id))
@@ -122,7 +126,13 @@ function UploadsTab({ close }: PanelProps) {
           <p className={ed.sectionTitle} style={{ marginTop: 16 }}>
             {t.drawers.yourImages}
           </p>
-          {images.map((img) => (
+          {ANDROID_BUILD ? <div className={styles.gifResults}>
+            {[...images].sort((a, b) => (pins[b.url] ?? 0) - (pins[a.url] ?? 0)).map((img) => (
+              <MediaTile key={img.id} name={img.name} src={img.thumbUrl || img.url} upload
+                onAdd={() => { touchFeedback(); place(img) }} pinned={!!pins[img.url]}
+                onPin={() => setPins(toggleMediaPin(img.url).pins)} />
+            ))}
+          </div> : images.map((img) => (
             <Thumb key={img.id} asset={img} onPlace={() => place(img)} onDelete={library.items.some((a) => a.id === img.id) || sessionIds.has(img.id) ? () => void remove(img) : undefined} />
           ))}
         </>

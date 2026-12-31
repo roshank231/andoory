@@ -1,7 +1,7 @@
 /** Built-in export formats, registered through the public registry. */
 import { writableMetadata } from '@/i18n/metadata'
 import { fontsInObjects, pageSize } from '../docOps'
-import { renderPageToCanvas, renderPageToSvg } from '../render'
+import { renderPageToCanvas, renderPageToSvg, safeMultiplier } from '../render'
 import { mmToPx } from '../units'
 import { documentLanguage } from './language'
 import { foldedSheet, imposePages } from './imposition'
@@ -44,8 +44,12 @@ async function rasterFiles(ctx: ExportContext, format: RasterFormat): Promise<Ex
     throwIfAborted(ctx.signal)
     const { page, index } = ctx.pages[i]
     const size = pageSize(ctx.document, page)
+    const multiplier = pageMultiplier(ctx.options, size)
+    if (ctx.options.exactRasterSize && safeMultiplier(size.width, size.height, multiplier) < multiplier) {
+      throw new Error('This canvas is too large to render at full size.')
+    }
     const canvas = await renderPageToCanvas(page, size, ctx.engine.loadContext, {
-      multiplier: pageMultiplier(ctx.options, size),
+      multiplier,
       transparent: hasAlpha(format) && ctx.options.transparent,
     })
     const result = await encodeRaster(canvas, format, ctx.options, ctx.engine.adapter, ctx.signal)

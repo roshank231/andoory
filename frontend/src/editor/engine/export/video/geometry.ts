@@ -31,9 +31,14 @@ export const evenFloor = (n: number): number => Math.max(2, Math.floor(n / 2) * 
  * at most the format's limit; a number is the length of the shorter side (1080 gives 1920 x 1080 for a 16:9 design, a
  * 1080 x 1080 square for a square one). Every frame is within `MAX_FRAME_SIDE` and `MAX_FRAME_PIXELS` and has even sides.
  */
-export function frameSize(first: Size, resolution: Resolution, format: VideoFormat): Size {
+export function frameSize(first: Size, resolution: Resolution, format: VideoFormat, quickScale?: number): Size {
   const width = Math.max(1, first.width)
   const height = Math.max(1, first.height)
+  if (quickScale !== undefined) {
+    // GIF supports odd sizes. Video's chroma sampling needs even dimensions, so round full size up by at most a pixel.
+    const round = format === 'gif' ? (n: number) => Math.max(1, Math.floor(n)) : (n: number) => Math.max(2, 2 * Math.ceil(n / 2))
+    return { width: round(width * quickScale), height: round(height * quickScale) }
+  }
   const long = Math.max(width, height)
   const short = Math.min(width, height)
   let scale = resolution === 'design' ? Math.min(1, FORMAT_RULES[format].designMaxSide / long) : resolution / short

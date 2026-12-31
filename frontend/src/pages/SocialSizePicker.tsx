@@ -6,14 +6,16 @@ import { msg } from '@/i18n/catalog'
 import { getSizePresets } from '@/lib/sizePresets'
 import { PresetShape } from '@/lib/sizePresets/PresetShape'
 import { touchFeedback } from '@/lib/touchFeedback'
+import { safeGetItem } from '@/lib/storage'
 import styles from './AndroidHomePage.module.css'
 import { SocialPlatformWheel } from './SocialPlatformWheel'
 
 const INITIAL_SIZES = 3
+export const LAST_SOCIAL_PLATFORM = 'andoory.last-social-platform'
 
 export function SocialSizePicker() {
   const platforms = getSizePresets().groups.find((group) => group.slug === 'social')?.children ?? []
-  const [selected, setSelected] = useState(0)
+  const [selected, setSelected] = useState(() => Math.max(0, platforms.findIndex(({ slug }) => slug === safeGetItem(LAST_SOCIAL_PLATFORM))))
   const [expanded, setExpanded] = useState(false)
   const platform = platforms[selected]
   const presets = platform?.presets ?? []
@@ -21,10 +23,9 @@ export function SocialSizePicker() {
   const prefix = platform ? `${platform.label} ` : ''
 
   return (
-    <section aria-labelledby="social-sizes-heading">
-      <h1 className={styles.socialHeading} id="social-sizes-heading">{msg('Social media sizes')}</h1>
+    <section aria-label={msg('Social media sizes')}>
       <div className={styles.platformPicker}>
-        <SocialPlatformWheel platforms={platforms} onSelect={(index) => { setSelected(index); setExpanded(false) }} />
+        <SocialPlatformWheel platforms={platforms} initialIndex={selected} onSelect={(index) => { setSelected(index); setExpanded(false) }} />
         <h2 className={styles.platformLabel} aria-live="polite">{platform?.label}</h2>
         <ul className={styles.formats} id="social-format-list" aria-label={platform?.label}>
           {visible.map((preset) => (

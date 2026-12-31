@@ -46,7 +46,7 @@ import { applyLock, asDory, ensureId } from './objects/dory'
 import { kindOfLive } from './objects/kinds'
 import { restoreShapeEffectRendering, shapeEffectPadding } from './objects/shapeBlur'
 import { reapplyCase, refitTextbox, syncDirection } from './objects/textStyle'
-import { type CanvasTheme, applyThemeToCanvas, selectionStyle } from './objects/theme'
+import { type CanvasTheme, applyThemeToCanvas, selectionStyle, strokeImageSelection } from './objects/theme'
 import { type Deferred, mergeObject, planPage } from './remoteSync'
 import { type LoadContext, deserializeObjects, serializePage } from './serialization'
 import { type ResizeDrag, type SnapGuide, type SpacingHint, computeResizeSnap, computeSnap, measureObjectGaps } from './snapping'
@@ -582,7 +582,8 @@ export class PageCanvas {
   configure(obj: FabricObject): void {
     ensureId(obj)
     if (obj instanceof IText) obj.editable = !this.editLocks.has(asDory(obj).id ?? '')
-    obj.set(selectionStyle(this.host.theme))
+    obj.set(selectionStyle(this.host.theme, obj))
+    if (ANDROID_BUILD && obj instanceof FabricImage) obj.strokeBorders = strokeImageSelection
     if (this.host.readOnly) {
       obj.selectable = false
       obj.evented = false

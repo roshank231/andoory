@@ -52,10 +52,12 @@ const androidRoutes: RouteObject[] = [
     errorElement: localizedView(() => <RouteErrorPage />),
     children: [
       { index: true, element: localizedView(() => page(<AndroidHomePage />)) },
+      { path: 'my-designs', element: localizedView(() => page(<AndroidHomePage library />)) },
       { path: 'custom', element: localizedView(() => page(<AndroidCustomSizePage />)) },
       { path: 'social', element: <Navigate to="/" replace /> },
       { path: 'create', element: localizedView(() => page(<CreatePage />)) },
       { path: 'local/:localId', element: localizedView(() => page(<LocalEditorPage />)) },
+      { path: 'local-template/:localId', element: localizedView(() => page(<LocalEditorPage template />)) },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

@@ -20,6 +20,8 @@ export type QualityPreset = keyof typeof QUALITY_PRESETS
 export interface ExportOptions {
   /** Output pixels per design pixel (PNG / JPG / WebP / AVIF). */
   scale: number
+  /** Explicit full-size export fails if the requested bitmap exceeds the renderer's limits. */
+  exactRasterSize?: boolean
   /** As typed: `2x`, `1080w` or `1350h` (see `size.ts`). Replaces `scale` when it reads as a size. */
   size?: string
   /** 0.1..1 (JPG, WebP, AVIF). */

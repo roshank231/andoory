@@ -1,5 +1,6 @@
-import { Moon, Plus, Sun } from 'lucide-react'
+import { ArrowLeft, Moon, Plus, Sun } from 'lucide-react'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import androidOnesie from '@/assets/bunny-android-onesie.webp'
 import { LocalDesignsStrip } from '@/features/landing/LocalDesignsStrip'
 import { msg } from '@/i18n/catalog'
@@ -10,9 +11,17 @@ import { AndroidCustomDesignForm } from './AndroidCustomSizePage'
 import { SocialSizePicker } from './SocialSizePicker'
 import styles from './AndroidHomePage.module.css'
 
-export default function AndroidHomePage() {
+export default function AndroidHomePage({ library = false }: { library?: boolean }) {
   const dark = useAndroidDarkMode()
   const [customOpen, setCustomOpen] = useState(false)
+  if (library) return (
+    <main id="main" className={styles.home} tabIndex={-1} data-android-home="">
+      <header className={styles.header}>
+        <Link className={styles.homeBack} to="/" aria-label={msg('Back to Home')}><ArrowLeft size={19} />{msg('Home')}</Link>
+      </header>
+      <LocalDesignsStrip full />
+    </main>
+  )
   return (
     <main id="main" className={styles.home} tabIndex={-1} data-android-home="">
       <header className={styles.header}>
@@ -29,6 +38,7 @@ export default function AndroidHomePage() {
         </Button>
       </div>
       <LocalDesignsStrip />
+      <LocalDesignsStrip templates />
       <footer className={styles.credit}>
         {msg('Doory by Siam, creator and maintainer of Doory ·')}{' '}
         <a href="https://github.com/shaongitbd/doory" target="_blank" rel="noreferrer">GitHub</a>

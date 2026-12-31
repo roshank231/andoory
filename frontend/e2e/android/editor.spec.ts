@@ -9,6 +9,8 @@ interface TestObject {
   angle: number
   flipX: boolean
   lockMovementX: boolean
+  padding: number
+  strokeWidth: number
   getCenterPoint(): { x: number; y: number }
   setCoords(): void
   calcTransformMatrix(): [number, number, number, number, number, number]
@@ -51,7 +53,8 @@ async function createSquare(page: Page) {
 test('creates a design at the recommended offline social size', async ({ page }) => {
   await page.route('**/api/v1/**', (route) => route.abort())
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Social media sizes' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Social media sizes' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Social media sizes' })).toHaveCount(0)
   await expect(page.getByRole('img', { name: 'Andoory', exact: true })).toBeVisible()
   await expect(page.locator('html')).toHaveCSS('scrollbar-width', 'none')
   expect(await page.locator('html').evaluate((root) => root.scrollWidth)).toBe(await page.locator('html').evaluate((root) => root.clientWidth))
@@ -97,6 +100,10 @@ test('creates a design at the recommended offline social size', async ({ page })
     const engine = window.__doory_collab?.engine
     return engine && engine.pageSizeOf(engine.state.activePageId)
   })).toEqual({ width: 3840, height: 2160 })
+  await page.goto('/')
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'YouTube' })).toBeVisible()
+  await centered('youtube')
 })
 
 test('persists dark mode and keeps category menus usable on a narrow phone', async ({ page }) => {
@@ -190,7 +197,7 @@ test('drags a newly inserted GIF immediately and keeps it animated after reopeni
   const chosen = page.waitForEvent('filechooser')
   await page.getByTestId('upload-zone').tap()
   await (await chosen).setFiles({ name: 'color-loop.gif', mimeType: 'image/gif', buffer: gif })
-  await page.getByRole('button', { name: 'color-loop.gif' }).tap()
+  await page.getByRole('button', { name: 'color-loop.gif', exact: true }).tap()
 
   const checkFrames = async () => {
     const colors = new Set<string>()
@@ -300,7 +307,7 @@ test('offers still formats and plays the GIF in both export previews', async ({ 
   const chosen = page.waitForEvent('filechooser')
   await page.getByTestId('upload-zone').tap()
   await (await chosen).setFiles({ name: 'color-loop.gif', mimeType: 'image/gif', buffer: gif })
-  await page.getByRole('button', { name: 'color-loop.gif' }).tap()
+  await page.getByRole('button', { name: 'color-loop.gif', exact: true }).tap()
   await page.getByTestId('ed-share').tap()
   const quick = page.getByRole('menuitem', { name: /Quick export/ })
   await expect(quick).toContainText('GIF · 192 × 192')
@@ -369,7 +376,7 @@ test('opens the compact image actions, snaps to the painted edge, and saves on A
   for (let index = 0; index < comment.length; index += 256) comment[index] = 255
   const largeGif = Buffer.concat([gif.subarray(0, -1), Buffer.from([0x21, 0xfe]), comment, Buffer.from([0, 0x3b])])
   await (await chosen).setFiles({ name: 'large-loop.gif', mimeType: 'application/octet-stream', buffer: largeGif })
-  await page.getByRole('button', { name: 'large-loop.gif' }).tap()
+  await page.getByRole('button', { name: 'large-loop.gif', exact: true }).tap()
   const imageInfo = () => page.evaluate(() => {
     const engine = window.__doory_collab!.engine
     const objects = engine.activeView()!.canvas.getObjects()
@@ -430,7 +437,7 @@ test('opens the compact image actions, snaps to the painted edge, and saves on A
   await expect(page.locator('canvas.upper-canvas')).toBeVisible()
   await expect.poll(() => page.evaluate(() => window.__doory_collab!.engine.state.selection.ids.length)).toBe(0)
   await back()
-  await expect(page.getByRole('heading', { name: 'Social media sizes' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Social media sizes' })).toBeVisible()
   await page.getByRole('region', { name: 'My designs' }).getByRole('link').first().tap()
   await expect(page.locator('canvas.upper-canvas')).toBeVisible()
   await expect.poll(async () => (await imageInfo())?.count).toBe(1)
@@ -442,8 +449,12 @@ test('paints a GIF through the last pixel at all four page edges at high zoom', 
   const chosen = page.waitForEvent('filechooser')
   await page.getByTestId('upload-zone').tap()
   await (await chosen).setFiles({ name: 'edge-loop.gif', mimeType: 'image/gif', buffer: gif })
-  await page.getByRole('button', { name: 'edge-loop.gif' }).tap()
+  await page.getByRole('button', { name: 'edge-loop.gif', exact: true }).tap()
   await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.activeView()?.canvas.getObjects()[0]?.getElement?.() instanceof HTMLCanvasElement)).toBe(true)
+  expect(await page.evaluate(() => {
+    const image = window.__doory_collab!.engine.activeView()!.canvas.getObjects()[0]
+    return [image.padding, image.strokeWidth]
+  })).toEqual([0, 0])
   const corners = await page.evaluate(() => {
     const engine = window.__doory_collab!.engine
     engine.clearSelection()
@@ -453,7 +464,7 @@ test('paints a GIF through the last pixel at all four page edges at high zoom', 
     const dpr = canvas.getRetinaScaling()
     const image = canvas.getObjects()[0]
     // Move the opaque GIF to each corner and inspect the live viewport after the page mask is applied.
-    return [1, 4, 8].flatMap((zoom) => [false, true].flatMap((right) => [false, true].map((bottom) => {
+    return [1, 3.71, 4, 7.43, 8].flatMap((zoom) => [false, true].flatMap((right) => [false, true].map((bottom) => {
       const [a, , , d] = image.calcTransformMatrix()
       const width = image.width * a
       const height = image.height * d
@@ -502,16 +513,25 @@ test('disables online GIFs, re-enables setup and shows uploaded GIFs while offli
     await (await chosen).setFiles({ name, mimeType: 'image/gif', buffer: gif })
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   }
+  await page.getByRole('button', { name: 'Pin second.gif' }).tap()
+  await expect(page.getByRole('button', { name: 'Pin second.gif' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'first.gif', exact: true }).tap()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toMatch(/^idb:\/\//)
+  await page.getByTestId('ed-add-entry-image').tap()
   const tab = page.getByRole('tab', { name: 'GIFs' })
   const key = page.getByLabel('KLIPY API key')
   await tab.tap()
+  await page.getByRole('button', { name: 'Search GIFs' }).tap()
   await expect(page.getByRole('link', { name: 'Get a key' })).toHaveAttribute('href', 'https://partner.klipy.com/')
   await page.getByRole('button', { name: 'Disable online GIFs' }).tap()
   await expect(key).toHaveCount(0)
   await page.reload()
   await page.getByTestId('ed-add-entry-image').tap()
+  await expect(page.getByRole('button', { name: 'Pin second.gif' })).toHaveAttribute('aria-pressed', 'true')
   await tab.tap()
-  await expect(page.getByRole('region', { name: 'Recent GIFs' }).getByRole('button').first()).toHaveAccessibleName('Add second.gif')
+  const recent = page.getByRole('region', { name: 'Recent GIFs' })
+  await expect(recent.getByRole('button', { name: 'Add second.gif' })).toHaveCount(0)
+  await expect(recent.getByRole('button', { name: 'Add first.gif' })).toBeVisible()
   await page.getByRole('button', { name: 'Enable online GIFs' }).tap()
   await expect(key).toBeVisible()
   await context.setOffline(true)
@@ -523,6 +543,7 @@ test('disables online GIFs, re-enables setup and shows uploaded GIFs while offli
   await tab.tap()
   await expect(key).toHaveCount(0)
   await context.setOffline(false)
+  await page.getByRole('button', { name: 'Search GIFs' }).tap()
   await expect(key).toBeVisible()
 })
 
@@ -559,6 +580,7 @@ test('validates a KLIPY key, persists preferences and shares a linked animated r
     await page.getByRole('tab', { name: 'GIFs' }).tap()
   }
   await open()
+  await page.getByRole('button', { name: 'Search GIFs' }).tap()
   const key = page.getByLabel('KLIPY API key')
   await expect(key).toHaveAttribute('type', 'password')
   await key.fill('wrong')
@@ -570,7 +592,14 @@ test('validates a KLIPY key, persists preferences and shares a linked animated r
   await page.reload()
   await open()
   const search = page.getByRole('searchbox', { name: 'Search GIFs' })
+  await expect(search).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add Trending clip' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Search GIFs' }).tap()
   await expect(search).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('doory:android-back')))
+  await expect(search).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'GIFs' })).toBeVisible()
+  await page.getByRole('button', { name: 'Search GIFs' }).tap()
   await page.getByRole('button', { name: 'GIF settings' }).tap()
   await page.getByRole('button', { name: 'Disable online GIFs' }).tap()
   await page.getByRole('button', { name: 'Enable online GIFs' }).tap()
@@ -589,9 +618,141 @@ test('validates a KLIPY key, persists preferences and shares a linked animated r
   await page.evaluate(() => window.__doory_collab!.engine.persistence.saveNow())
   await page.reload()
   await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toBe(url)
+  await open()
+  const pin = page.getByRole('button', { name: 'Pin Test loop' })
+  await pin.tap()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await open()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await context.setOffline(true)
+  await expect(page.getByRole('button', { name: 'Add Test loop' })).toBeDisabled()
+  await context.setOffline(false)
+  await page.locator('#image-panel-gifs').getByRole('button', { name: 'Search GIFs' }).waitFor()
+  await page.getByTestId('ed-add-entry-image').tap()
   await page.getByTestId('ed-share').tap()
   const post = page.getByRole('menuitem', { name: /Export and post/ })
   await expect(post).toContainText('GIF · 192 × 192')
   await post.tap()
   await expect(page.locator('body')).toHaveAttribute('data-shared-export', /\.gif\|image\/gif\|[2-9]/)
+})
+
+test('quick export quality updates the estimate and Highest exports the full GIF canvas', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: () => true })
+    Object.defineProperty(navigator, 'share', { value: async ({ files }: ShareData) => {
+      const file = files![0]
+      const data = await file.arrayBuffer()
+      const header = new DataView(data)
+      document.body.dataset.gifSize = `${header.getUint16(6, true)} × ${header.getUint16(8, true)}`
+    } })
+  })
+  await page.goto('/create?w=1081&h=1351')
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await page.getByTestId('ed-add-entry-image').tap()
+  const chosen = page.waitForEvent('filechooser')
+  await page.getByTestId('upload-zone').tap()
+  await (await chosen).setFiles({ name: 'quality.gif', mimeType: 'image/gif', buffer: gif })
+  await page.getByRole('button', { name: 'quality.gif', exact: true }).tap()
+  await page.getByTestId('ed-share').tap()
+  const slider = page.getByRole('slider', { name: 'Quick export quality' })
+  const post = page.getByRole('menuitem', { name: /Export and post/ })
+  const estimate = page.locator('#quick-quality-size')
+  await expect(slider).toHaveValue('1')
+  await expect(post).toContainText('GIF · 1081 × 1351')
+  const full = await estimate.textContent()
+  await page.getByRole('button', { name: 'Low', exact: true }).tap()
+  await expect(slider).toHaveValue('0')
+  await expect(post).not.toContainText('GIF · 1081 × 1351')
+  await expect(estimate).not.toHaveText(full!)
+  await slider.focus()
+  await slider.press('ArrowRight')
+  await slider.press('ArrowRight')
+  await expect(slider).toHaveValue('2')
+  await expect(post).toContainText('GIF · 1081 × 1351')
+  await post.tap()
+  await expect(page.locator('body')).toHaveAttribute('data-gif-size', '1081 × 1351')
+})
+
+test('keeps four designs on Home, copies and edits templates independently, and retains uploads', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  const back = () => page.evaluate(() => window.dispatchEvent(new Event('doory:android-back')))
+  await page.goto('/create?w=196&h=196')
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await page.getByTestId('ed-add-entry-image').tap()
+  const chosen = page.waitForEvent('filechooser')
+  await page.getByTestId('upload-zone').tap()
+  await (await chosen).setFiles({ name: 'template-asset.gif', mimeType: 'image/gif', buffer: gif })
+  await page.getByRole('button', { name: 'template-asset.gif', exact: true }).tap()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects.length)).toBe(1)
+  await page.evaluate(() => window.__doory_collab!.engine.persistence.saveNow())
+  const original = page.url()
+  await page.goto('/')
+  const designs = page.getByRole('region', { name: 'My designs' })
+  const templates = page.getByRole('region', { name: 'Templates' })
+  const session = await context.newCDPSession(page)
+  const hold = async (card: ReturnType<Page['getByRole']>) => {
+    const title = card.getByText('Untitled design', { exact: true })
+    await title.scrollIntoViewIfNeeded()
+    const box = (await title.boundingBox())!
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] })
+    const menu = page.getByRole('menu')
+    try {
+      await expect(menu).toBeVisible()
+      await menu.dispatchEvent('mousedown', { bubbles: true })
+    } finally {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    return menu
+  }
+  await (await hold(designs.getByRole('link').first())).getByRole('menuitem', { name: 'Create template' }).tap()
+  const template = templates.getByRole('link').first()
+  await expect(template).toBeVisible()
+  await template.tap()
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  expect(page.url()).not.toBe(original)
+  const copied = page.url()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects.length)).toBe(1)
+  await back()
+  await (await hold(template)).getByRole('menuitem', { name: 'Edit template' }).tap()
+  await page.setViewportSize({ width: 320, height: 720 })
+  await expect(page.getByText('Editing template', { exact: true })).toBeVisible()
+  const toolbar = page.getByTestId('ed-topbar')
+  await expect(toolbar).toHaveAttribute('data-compact', 'true')
+  expect(await toolbar.evaluate((bar) => bar.scrollWidth)).toBeLessThanOrEqual(320)
+  await expect(toolbar.getByRole('button', { name: 'Download' })).toBeInViewport()
+  await page.setViewportSize({ width: 393, height: 851 })
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects.length)).toBe(1)
+  await page.getByTestId('ed-add-entry-image').tap()
+  await page.getByRole('button', { name: 'template-asset.gif', exact: true }).tap()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects.length)).toBe(2)
+  await back()
+  await back()
+  await expect(template).toBeVisible()
+  await template.tap()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects.length)).toBe(2)
+  await page.goto(copied)
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects.length)).toBe(1)
+  // Remove the template and every referencing design. The original upload must remain in the library.
+  await page.goto('/')
+  await (await hold(template)).getByRole('menuitem', { name: 'Delete template' }).tap()
+  await page.getByRole('button', { name: 'Delete template', exact: true }).tap()
+  await expect(template).toHaveCount(0)
+  for (let count = 3; count > 0; count--) {
+    await expect(designs.getByRole('link')).toHaveCount(count)
+    await (await hold(designs.getByRole('link').first())).getByRole('menuitem', { name: 'Delete', exact: true }).tap()
+    await page.getByRole('button', { name: 'Delete design', exact: true }).tap()
+  }
+  for (let i = 0; i < 5; i++) {
+    await page.goto(`/create?w=${192 + i}&h=192`)
+    await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  }
+  await page.getByTestId('ed-add-entry-image').tap()
+  await expect(page.getByRole('button', { name: 'template-asset.gif', exact: true })).toBeVisible()
+  await page.goto('/')
+  await expect(designs.locator('li')).toHaveCount(4)
+  await designs.getByRole('link', { name: 'View all designs' }).tap()
+  await expect(designs.locator('li')).toHaveCount(5)
+  await back()
+  await expect(designs.locator('li')).toHaveCount(4)
 })

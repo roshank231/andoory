@@ -20,6 +20,7 @@ import { isAudible, readTracks } from '../../../audio/model'
 import { mixAudio } from '../../../audio/mixer'
 import { exportSources } from './clipDecoder'
 import { pageSize } from '../../docOps'
+import { safeMultiplier } from '../../render'
 import { type EncodingPlan, browserCodecs, planEncoding } from './codecs'
 import { FrameComposer } from './composer'
 import { type Container, createContainer } from './container'
@@ -51,7 +52,10 @@ export function prepare(document: DoryDocument, pages: readonly { page: DocPage;
   const sized = pages.map((p) => ({ ...p, size: pageSize(document, p.page) }))
   const timeline = compileTimeline(sized, { pageSeconds: options.pageSeconds, gifs })
   if (timeline.totalMs > FORMAT_RULES[options.format].maxMs) throw new VideoExportError('too-long', 'The video is longer than this format allows.')
-  const frame = frameSize(sized[0].size, options.resolution, options.format)
+  const frame = frameSize(sized[0].size, options.resolution, options.format, options.quickFrame?.scale)
+  if (options.quickFrame?.highest && safeMultiplier(frame.width, frame.height, 1) < 1) {
+    throw new VideoExportError('memory', 'This canvas is too large to render at full size.')
+  }
   const audible = readTracks(document).some(isAudible) || clipSoundOf(timeline).length > 0
   return { timeline, frame, frames: frameCount(timeline.totalMs, options.fps), hasSound: options.format !== 'gif' && options.audio && audible }
 }
@@ -228,7 +232,10 @@ async function runGif(job: VideoJob, prepared: Prepared, deps: Deps, startedAt: 
   const fps = options.fps
   const framesStartAt = { value: deps.now() }
   const report = progressReporter(job, deps, startedAt, framesStartAt, { sound: 0, finishing: 0.03 })
-  const sink = await createGifSink({ width: frame.width, height: frame.height, loops: options.loops, dither: options.dither, maxBytes: GIF_MAX_BYTES }, deps.gifWorker)
+  const sink = await createGifSink({
+    width: frame.width, height: frame.height, loops: options.loops, dither: options.dither,
+    maxBytes: options.quickFrame?.highest ? Number.POSITIVE_INFINITY : GIF_MAX_BYTES,
+  }, deps.gifWorker)
   const composer = new FrameComposer({ frame, fit: options.fit, loadContext: job.host.loadContext, readback: true, media: exportSources, gifs: job.gifs })
   try {
     const cursor = new FrameCursor(timeline, fps)

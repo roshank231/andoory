@@ -19,6 +19,8 @@ export type Resolution = 'design' | 240 | 360 | 480 | 720 | 1080 | 2160
 export interface VideoOptions {
   format: VideoFormat
   resolution: Resolution
+  /** Quick export may use a fraction of the canvas, including full size beyond the normal presets. */
+  quickFrame?: { scale: number; highest: boolean }
   /** Frames per second. */
   fps: number
   quality: VideoQuality
@@ -125,6 +127,10 @@ export function isValidVideoOptions(options: VideoOptions): boolean {
     rules !== undefined &&
     rules.fps.includes(options.fps) &&
     rules.resolutions.includes(options.resolution) &&
+    (options.quickFrame === undefined || (
+      Number.isFinite(options.quickFrame.scale) && options.quickFrame.scale > 0 && options.quickFrame.scale <= 1 &&
+      typeof options.quickFrame.highest === 'boolean' && (!options.quickFrame.highest || options.quickFrame.scale === 1)
+    )) &&
     isQuality(options.quality) &&
     (options.fit === 'fit' || options.fit === 'fill' || options.fit === 'blur') &&
     Number.isInteger(options.loops) &&
