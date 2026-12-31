@@ -10,6 +10,7 @@ import { GuestBanner } from '@/features/editor/GuestBanner'
 import { LazyEditor } from '@/features/editor/LazyEditor'
 import { MigrationOverlay } from '@/features/editor/MigrationOverlay'
 import { ANDROID_BUILD } from '@/lib/android'
+import { MAX_UPLOAD_BYTES } from '@/editor/engine/assets'
 import { getLocalDesign, localRepository, type LocalDesign } from '@/lib/local'
 import { useStorageMode } from '@/lib/local/useStorageMode'
 import { registerE2eHook } from '@/lib/e2eHooks'
@@ -57,7 +58,7 @@ export default function LocalEditorPage() {
   // The adapter must stay referentially stable (the editor is mounted with it), so it reads the latest
   // handlers through a ref instead of closing over per-render values.
   const handlers = useLatest({ openAuthModal, navigate, toast })
-  const maxUploadBytes = config.limits.max_upload_bytes
+  const maxUploadBytes = ANDROID_BUILD ? MAX_UPLOAD_BYTES : config.limits.max_upload_bytes
 
   const adapter = useMemo(
     () =>

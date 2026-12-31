@@ -1,5 +1,8 @@
 import { flushSync } from 'react-dom'
+import { guardHoldRelease, touchFeedback } from '@/lib/touchFeedback'
 import type { EditorEngine } from '../engine/editor'
+import { asDory } from '../engine/objects/dory'
+import { kindOfLive } from '../engine/objects/kinds'
 import type { PageCanvas } from '../engine/pageCanvas'
 import { clampZoom } from '../engine/zoom'
 
@@ -22,6 +25,13 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
   let pinch: Pinch | undefined
   let frame = 0
   let replayingTap = false
+  let hold: { start: Point; timer: number } | undefined
+  let releaseGuard: (() => void) | undefined
+
+  const cancelHold = (): void => {
+    if (hold) window.clearTimeout(hold.timer)
+    hold = undefined
+  }
 
   const startPan = (event: PointerEvent, deselect: boolean, hit?: Hit): Pan => ({
     id: event.pointerId,
@@ -93,6 +103,7 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
     fingers.set(event.pointerId, event)
 
     if (fingers.size > 1) {
+      cancelHold()
       consume(event)
       if (fingers.size === 2) {
         finishEditing()
@@ -109,6 +120,23 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
     const object = view?.canvas.findTarget(event).target
     const active = view?.canvas.getActiveObject()
     const handle = active?.findControl(view!.canvas.getViewportPoint(event), true)
+    if (!hand && !readOnly && !ui.cropping && !handle && view && object && kindOfLive(object) === 'image') {
+      const id = asDory(object).id
+      if (id) {
+        hold = { start: point(event), timer: window.setTimeout(() => {
+          cancelHold()
+          if (view.isDisposed() || view.getById(id) !== object) return
+          finishEditing()
+          pan = undefined
+          scroller.setPointerCapture(event.pointerId)
+          releaseGuard?.()
+          releaseGuard = guardHoldRelease()
+          editor.select([id], view.pageId)
+          editor.patchUi({ contextMenu: { x: event.clientX, y: event.clientY, pageId: view.pageId, quickImage: true } })
+          touchFeedback(true)
+        }, 480) }
+      }
+    }
     if (!hand && !readOnly && view && (handle || (active && object === active))) {
       editing = { id: event.pointerId, view }
       return
@@ -125,6 +153,7 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
   const move = (event: PointerEvent): void => {
     if (!fingers.has(event.pointerId)) return
     fingers.set(event.pointerId, event)
+    if (hold && distance(hold.start, point(event)) >= DRAG_SLOP) cancelHold()
     if (pinch) {
       consume(event)
       if (!frame) frame = requestAnimationFrame(applyPinch)
@@ -140,6 +169,7 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
 
   const up = (event: PointerEvent): void => {
     if (!fingers.has(event.pointerId)) return
+    cancelHold()
     if (editing?.id === event.pointerId) {
       if (event.type === 'pointercancel') {
         finishEditing()
@@ -187,11 +217,20 @@ export function bindAndroidGestures(scroller: HTMLDivElement, editor: EditorEngi
   scroller.addEventListener('pointermove', move, true)
   scroller.addEventListener('pointerup', up, true)
   scroller.addEventListener('pointercancel', up, true)
+  const contextMenu = (event: MouseEvent): void => {
+    if (!hold && !editor.state.ui.contextMenu?.quickImage) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  scroller.addEventListener('contextmenu', contextMenu, true)
   return () => {
+    cancelHold()
+    releaseGuard?.()
     cancelAnimationFrame(frame)
     scroller.removeEventListener('pointerdown', down, true)
     scroller.removeEventListener('pointermove', move, true)
     scroller.removeEventListener('pointerup', up, true)
     scroller.removeEventListener('pointercancel', up, true)
+    scroller.removeEventListener('contextmenu', contextMenu, true)
   }
 }

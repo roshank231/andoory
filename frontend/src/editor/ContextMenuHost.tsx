@@ -1,4 +1,8 @@
-import { Bookmark } from 'lucide-react'
+import { Bookmark, Copy, FlipHorizontal2, Lock, LockOpen, RotateCw, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { msg } from '@/i18n/catalog'
+import { touchFeedback } from '@/lib/touchFeedback'
+import { Menu as ActionMenu, MenuItem, MenuLabel, MenuSeparator } from '@/ui'
 import { currentMyTemplatesOwner, saveMyTemplate } from '@/lib/myTemplates'
 import { useLocale } from '@/i18n/useLocale'
 import { contextMenuItems } from './contextMenuItems'
@@ -12,6 +16,7 @@ export function ContextMenuHost() {
   useLocale()
   const editor = useEditor()
   const menu = useEditorState((s) => s.ui.contextMenu)
+  const [pointAnchor, setPointAnchor] = useState<HTMLSpanElement | null>(null)
   const selection = useEditorState((s) => s.selection)
   // Built on every render (not memoized), so the labels follow a language change.
   const items = menu ? contextMenuItems(editor, selection) : []
@@ -36,5 +41,23 @@ export function ContextMenuHost() {
   }
 
   if (!menu) return null
+  if (menu.quickImage) {
+    const close = (): void => editor.patchUi({ contextMenu: null })
+    const run = (action: () => void | Promise<void>) => () => { touchFeedback(); void action() }
+    return (
+      <>
+        <span ref={setPointAnchor} aria-hidden="true" style={{ position: 'fixed', left: menu.x, top: menu.y, pointerEvents: 'none' }} />
+        {pointAnchor ? <ActionMenu compact open anchor={pointAnchor} placement="top-start" label={msg('Image actions')} onOpenChange={close}>
+          <MenuLabel>{msg('Image actions')}</MenuLabel>
+          <MenuItem icon={<Copy size={16} />} disabled={selection.locked} onSelect={run(() => editor.arrange.duplicate())}>{msg('Duplicate')}</MenuItem>
+          <MenuItem icon={selection.locked ? <LockOpen size={16} /> : <Lock size={16} />} onSelect={run(() => editor.arrange.toggleLock())}>{selection.locked ? msg('Unlock') : msg('Lock')}</MenuItem>
+          <MenuItem icon={<FlipHorizontal2 size={16} />} disabled={selection.locked} onSelect={run(() => editor.arrange.flip('horizontal'))}>{msg('Mirror')}</MenuItem>
+          <MenuItem icon={<RotateCw size={16} />} disabled={selection.locked} onSelect={run(() => editor.arrange.rotateBy(90))}>{msg('Rotate 90°')}</MenuItem>
+          <MenuSeparator />
+          <MenuItem icon={<Trash2 size={16} />} disabled={selection.locked} danger onSelect={run(() => editor.arrange.delete())}>{msg('Delete')}</MenuItem>
+        </ActionMenu> : null}
+      </>
+    )
+  }
   return <Menu label={t.context.copy} items={items} at={{ x: menu.x, y: menu.y }} onClose={() => editor.patchUi({ contextMenu: null })} />
 }

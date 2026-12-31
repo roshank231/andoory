@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { useLocale } from '@/i18n/useLocale'
 import { ANDROID_BUILD } from '@/lib/android'
+import { EDITOR_BACK } from '@/lib/androidBack'
 import type { EditorAppProps, EditorHandle } from '@/types/adapter'
 import './builtins/commands'
 import './builtins/audio'
@@ -160,6 +161,19 @@ export const EditorApp = forwardRef<EditorHandle, EditorAppProps>(function Edito
 
   useKeyboardShortcuts(engine, rootRef)
   useClipboardEvents(engine, rootRef)
+
+  useEffect(() => {
+    if (!ANDROID_BUILD || !root) return
+    const back = (event: Event): void => {
+      if (engine.state.selection.ids.length === 0 && !engine.state.ui.cropping) return
+      event.preventDefault()
+      if (engine.state.ui.cropping) engine.crop.cancel()
+      engine.patchUi({ contextMenu: null })
+      engine.clearSelection()
+    }
+    root.addEventListener(EDITOR_BACK, back)
+    return () => root.removeEventListener(EDITOR_BACK, back)
+  }, [engine, root])
 
   const setRootEl = useCallback((el: HTMLDivElement | null) => {
     rootRef.current = el

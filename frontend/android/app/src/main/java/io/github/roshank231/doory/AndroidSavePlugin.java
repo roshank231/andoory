@@ -3,6 +3,7 @@ package io.github.roshank231.doory;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -12,6 +13,7 @@ import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import androidx.annotation.RequiresApi;
 import androidx.activity.result.ActivityResult;
+import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -25,6 +27,63 @@ import java.io.OutputStream;
 
 @CapacitorPlugin(name = "AndroidSave")
 public class AndroidSavePlugin extends Plugin {
+    @PluginMethod
+    public void share(PluginCall call) {
+        File source = cacheFile(call);
+        String filename = call.getString("filename", "");
+        if (source == null || !source.isFile() || filename.isBlank() || filename.equals(".") || filename.equals("..")
+            || filename.contains("/") || filename.contains("\\")) {
+            call.reject("The export is unavailable.");
+            return;
+        }
+        bridge.execute(() -> {
+            File root = new File(getContext().getCacheDir(), "shared-exports");
+            expireShares(root);
+            File folder = new File(root, source.getName());
+            File export = new File(folder, filename);
+            if (!folder.mkdirs() || !source.renameTo(export)) {
+                folder.delete();
+                call.reject("Couldn’t prepare the export for sharing.");
+                return;
+            }
+            Uri uri;
+            try {
+                uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", export);
+            } catch (IllegalArgumentException error) {
+                export.delete();
+                folder.delete();
+                call.reject("Couldn’t prepare the export for sharing.", error);
+                return;
+            }
+            Intent send = new Intent(Intent.ACTION_SEND)
+                .setType(call.getString("mime", "application/octet-stream"))
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(ClipData.newRawUri(filename, uri));
+            getActivity().runOnUiThread(() -> {
+                try {
+                    getActivity().startActivity(Intent.createChooser(send, null));
+                    call.resolve();
+                } catch (ActivityNotFoundException | SecurityException error) {
+                    export.delete();
+                    folder.delete();
+                    call.reject("Couldn’t open Android sharing.", error);
+                }
+            });
+        });
+    }
+
+    // A receiving app may open the URI after the chooser closes. Keep recent exports across launches.
+    private void expireShares(File root) {
+        File[] expired = root.listFiles(file -> file.isDirectory() && file.lastModified() < System.currentTimeMillis() - 86_400_000L);
+        if (expired == null) return;
+        for (File folder : expired) {
+            File[] files = folder.listFiles(File::isFile);
+            if (files != null) for (File file : files) file.delete();
+            folder.delete();
+        }
+    }
+
     @PluginMethod
     public void save(PluginCall call) {
         File source = cacheFile(call);

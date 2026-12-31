@@ -147,6 +147,15 @@ export function objectRect(o: FabricObject): Rect {
   return { left: r.left, top: r.top, width: r.width, height: r.height }
 }
 
+function snapRect(object: FabricObject): Rect {
+  if (!(object instanceof FabricImage) || object.stroke) return objectRect(object)
+  // Fabric includes its default one-pixel stroke in getBoundingRect even when an image paints no stroke.
+  const [a, b, c, d, x, y] = object.calcTransformMatrix()
+  const width = Math.abs(a) * object.width + Math.abs(c) * object.height
+  const height = Math.abs(b) * object.width + Math.abs(d) * object.height
+  return { left: x - width / 2, top: y - height / 2, width, height }
+}
+
 export class PageCanvas {
   private readonly animatedImages: AnimatedImages | null
   readonly canvas: Canvas
@@ -1133,7 +1142,7 @@ export class PageCanvas {
       this.snapRects = this.canvas
         .getObjects()
         .filter((o) => !exclude.has(o) && o.visible !== false && !o.excludeFromExport)
-        .map(objectRect)
+        .map(snapRect)
     }
     return this.snapRects
   }
@@ -1155,7 +1164,7 @@ export class PageCanvas {
     const others = this.snapTargets(target)
     // Fabric fires `moving` before it refreshes the coordinates, so refresh them to read the live position.
     target.setCoords()
-    const moving = objectRect(target)
+    const moving = snapRect(target)
     const page: Rect = { left: 0, top: 0, width: this.size.width, height: this.size.height }
     const threshold = (ANDROID_BUILD ? 8 : 5) / Math.max(this.zoom, 0.25)
     const r = computeSnap(moving, others, page, { threshold, measureGaps: host.showGuides })
@@ -1182,7 +1191,7 @@ export class PageCanvas {
     if (!drag.x && !drag.y) return
     const others = this.snapTargets(target)
     target.setCoords()
-    const rect = objectRect(target)
+    const rect = snapRect(target)
     if (rect.width < 1 || rect.height < 1) return
     const page: Rect = { left: 0, top: 0, width: this.size.width, height: this.size.height }
     const snap = computeResizeSnap(rect, others, page, drag, 5 / Math.max(this.zoom, 0.25))
@@ -1200,7 +1209,7 @@ export class PageCanvas {
       fx = f
       fy = f
     }
-    const border = target.strokeUniform ? target.strokeWidth || 0 : 0
+    const border = target.strokeUniform && (!(target instanceof FabricImage) || target.stroke) ? target.strokeWidth || 0 : 0
     const innerW = rect.width - border
     const innerH = rect.height - border
     if (innerW <= 0 || innerH <= 0) return
@@ -1210,7 +1219,7 @@ export class PageCanvas {
     })
     target.setCoords()
     // The opposite edge is the anchor: put it back where it was.
-    const next = objectRect(target)
+    const next = snapRect(target)
     const anchorX = drag.x === 'right' ? rect.left : drag.x === 'left' ? rect.left + rect.width : undefined
     const anchorY = drag.y === 'bottom' ? rect.top : drag.y === 'top' ? rect.top + rect.height : undefined
     target.set({
@@ -1218,7 +1227,7 @@ export class PageCanvas {
       top: target.top + (anchorY === undefined ? 0 : drag.y === 'bottom' ? anchorY - next.top : anchorY - (next.top + next.height)),
     })
     target.setCoords()
-    if (this.host.showGuides) this.overlay.spacing = measureObjectGaps(objectRect(target), others)
+    if (this.host.showGuides) this.overlay.spacing = measureObjectGaps(snapRect(target), others)
   }
 
   /* ----------------------------------------------------------------- overlay */

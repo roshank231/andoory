@@ -25,6 +25,7 @@ export type MenuProps = {
   children: ReactNode
   placement?: Placement
   className?: string
+  compact?: boolean
 } & (
   | { trigger: ReactElement<Partial<MenuTriggerProps>>; anchor?: never; open?: never; onOpenChange?: never }
   | { trigger?: never; anchor: HTMLElement; open: boolean; onOpenChange(open: boolean): void }
@@ -32,7 +33,7 @@ export type MenuProps = {
 
 const ITEM_SELECTOR = '[role="menuitem"]:not([aria-disabled="true"]), [role="menuitemcheckbox"]:not([aria-disabled="true"]), [role="menuitemradio"]:not([aria-disabled="true"])'
 
-export function Menu({ trigger, anchor: externalAnchor, open: controlledOpen, onOpenChange, label, children, placement = 'bottom-start', className }: MenuProps) {
+export function Menu({ trigger, anchor: externalAnchor, open: controlledOpen, onOpenChange, label, children, placement = 'bottom-start', className, compact }: MenuProps) {
   const [open, setOpen] = useControllableState(controlledOpen, false, onOpenChange)
   const [triggerAnchor, setTriggerAnchor] = useState<HTMLElement | null>(null)
   const anchor = externalAnchor ?? triggerAnchor
@@ -132,7 +133,7 @@ export function Menu({ trigger, anchor: externalAnchor, open: controlledOpen, on
         id={id}
         role="menu"
         aria-label={label}
-        className={cx(styles.menu, className)}
+        className={cx(styles.menu, compact && styles.compact, className)}
         onKeyDown={onPanelKeyDown}
       >
         {children}

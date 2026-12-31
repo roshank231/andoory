@@ -77,3 +77,30 @@
   font-weight: 700;
   color: var(--color-text-muted);
 }
+
+.menu.compact {
+  width: min(11rem, calc(100vw - 16px));
+  min-width: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: none;
+}
+
+.compact .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact .item {
+  min-height: 44px;
+  padding-block: 4px;
+  font-weight: 750;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.compact .item:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent-lilac);
+}

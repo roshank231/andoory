@@ -1,5 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { msg } from '@/i18n/catalog'
+import { ANDROID_BUILD } from '@/lib/android'
 import type { AssetRef } from '@/types/adapter'
 import type { Asset } from '@/types/api'
 import { I } from '../chrome/icons'
@@ -142,12 +144,13 @@ function UploadsTab({ close }: PanelProps) {
 
 const StockTab = loadable(() => import('./StockTab').then((m) => m.StockTab))
 const GridTab = loadable(() => import('./GridTab').then((m) => m.GridTab))
+const GifTab = loadable(() => import('./AndroidGifTab').then((m) => m.AndroidGifTab))
 
 /** Image drawer: uploaded photos, image-grid layouts, and stock photos when the server offers them. */
 export function ImageDrawer(props: PanelProps) {
   const editor = useEditor()
   const hasStock = editor.adapter.services.stock !== null
-  const [tab, setTab] = useState<'uploads' | 'grids' | 'stock'>('uploads')
+  const [tab, setTab] = useState<'uploads' | 'grids' | 'stock' | 'gifs'>('uploads')
   const moveBetweenTabs = (e: React.KeyboardEvent<HTMLDivElement>): void => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
     const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
@@ -161,7 +164,7 @@ export function ImageDrawer(props: PanelProps) {
   }
   return (
     <>
-      <div className={styles.tabs} role="tablist" aria-label={t.imageDrawer.tabs} onKeyDown={moveBetweenTabs}>
+      <div className={styles.tabs} data-touch={ANDROID_BUILD || undefined} role="tablist" aria-label={t.imageDrawer.tabs} onKeyDown={moveBetweenTabs}>
         <button
           type="button"
           id="image-tab-uploads"
@@ -175,6 +178,20 @@ export function ImageDrawer(props: PanelProps) {
         >
           {t.imageDrawer.uploads}
         </button>
+        {ANDROID_BUILD ? (
+          <button
+            type="button"
+            id="image-tab-gifs"
+            role="tab"
+            className={styles.tab}
+            aria-controls="image-panel-gifs"
+            aria-selected={tab === 'gifs'}
+            tabIndex={tab === 'gifs' ? 0 : -1}
+            onClick={() => setTab('gifs')}
+          >
+            {msg('GIFs')}
+          </button>
+        ) : null}
         <button
           type="button"
           id="image-tab-grids"
@@ -207,6 +224,11 @@ export function ImageDrawer(props: PanelProps) {
       {tab === 'uploads' ? (
         <div id="image-panel-uploads" role="tabpanel" aria-labelledby="image-tab-uploads">
           <UploadsTab {...props} />
+        </div>
+      ) : null}
+      {tab === 'gifs' && ANDROID_BUILD ? (
+        <div id="image-panel-gifs" role="tabpanel" aria-labelledby="image-tab-gifs">
+          <GifTab {...props} />
         </div>
       ) : null}
       {tab === 'grids' ? (

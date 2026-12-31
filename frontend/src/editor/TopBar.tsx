@@ -17,7 +17,7 @@ import { commands, isCommandEnabled } from './commands'
 import { contextMenuItems } from './contextMenuItems'
 import { DEFAULT_EXPORT_OPTIONS, exportFormats } from './engine/export/registry'
 import { type ExportChoice, describeChoice, designPreset, loadLastExport, saveLastExport, suggestionFor } from './engine/export/choices'
-import { copyPageAsPng, downloadFiles, runExport, saveQuickExport } from './engine/export/exporter'
+import { copyPageAsPng, downloadFiles, runExport, saveQuickExport, shareQuickExport } from './engine/export/exporter'
 import { bestMotionChoice, quickStillChoice } from './engine/export/quickChoice'
 import { loadGifAssets } from './engine/export/video/gifSource'
 import { withFormat } from './engine/export/video/options'
@@ -150,7 +150,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   }, [])
 
   const quick = useCallback(
-    async (choice: ExportChoice, direct = false): Promise<void> => {
+    async (choice: ExportChoice, direct?: 'save' | 'post'): Promise<void> => {
       if (!direct && exportFormats.get(choice.formatId)?.controls.video) {
         editor.openDialog('download', { format: choice.formatId })
         return
@@ -183,16 +183,19 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
         if (direct) {
           const file = files[0]
           if (!file) return
-          const saved = await saveQuickExport(file, signal)
-          if (!saved || signal.aborted) return
-          setOverlay({ file, openFolder: saved.openFolder })
+          if (direct === 'post') await shareQuickExport(file, signal)
+          else {
+            const saved = await saveQuickExport(file, signal)
+            if (!saved || signal.aborted) return
+            setOverlay({ file, openFolder: saved.openFolder })
+          }
         } else {
           if (!(await downloadFiles(files, signal))) return
           editor.toast(notes[0] ?? t.dialog.downloadDone, notes.length > 0 ? 'info' : 'success')
         }
         saveLastExport(picked)
       } catch (err) {
-        if (!controller.signal.aborted) editor.toast(err instanceof Error && err.message ? err.message : t.dialog.downloadFailed, 'error')
+        if (!controller.signal.aborted && (err as { name?: string })?.name !== 'AbortError') editor.toast(err instanceof Error && err.message ? err.message : t.dialog.downloadFailed, 'error')
       } finally {
         if (direct) {
           quickAbort.current = null
@@ -226,6 +229,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
   const scanGifs = scan?.gifs
   const motion = ANDROID_BUILD && open && scanGifs ? bestMotionChoice(doc, doc.pages.map((page, index) => ({ page, index })), scanGifs) : null
   const direct = ANDROID_BUILD && open ? motion ?? quickStillChoice(editor, suggested ?? undefined) : null
+  const quickHint = direct && scan ? `${describeChoice(direct)} · ${direct.dimensions}` : msg('Checking for motion…')
   const last = open ? loadLastExport(editor) : null
   const tile = (id: keyof typeof t.topbar.formatHint): MenuItem[] => {
     if (!usable(id)) return []
@@ -238,11 +242,20 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
     ...(direct ? [{
       id: 'suggested',
       label: msg('Quick export'),
-      hint: !scan ? msg('Checking for motion…') : `${describeChoice(direct)} · ${direct.dimensions}`,
+      hint: quickHint,
       feature: exportFormats.get(direct.formatId)?.label ?? direct.formatId,
       icon: <Download size={16} aria-hidden="true" />,
       disabled: !scan,
-      onSelect: () => void quick(direct, true),
+      onSelect: () => void quick(direct, 'save'),
+    }, {
+      id: 'export-and-post',
+      label: msg('Export and post'),
+      hint: quickHint,
+      feature: exportFormats.get(direct.formatId)?.label ?? direct.formatId,
+      icon: <Share2 size={16} aria-hidden="true" />,
+      accent: 'warm' as const,
+      disabled: !scan,
+      onSelect: () => void quick(direct, 'post'),
     }] : preset && suggested
       ? [
           {

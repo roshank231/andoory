@@ -9,7 +9,7 @@ import { ANDROID_BUILD } from '@/lib/android'
 import { deleteLocalDesign, listLocalDesigns, localRepository, type LocalDesignSummary } from '@/lib/local'
 import { importLocalProject } from '@/lib/local/projectArchive'
 import { formatRelative } from '@/lib/time'
-import { touchFeedback } from '@/lib/touchFeedback'
+import { guardHoldRelease, touchFeedback } from '@/lib/touchFeedback'
 import { useBlobUrl } from '@/lib/useBlobUrl'
 import { Button, ConfirmDialog, Dialog, IconButton, Input, Menu, MenuItem, MenuLabel, MenuSeparator, Thumbnail, useToast } from '@/ui'
 import styles from './LocalDesignsStrip.module.css'
@@ -35,24 +35,8 @@ function LocalCard({ design, onDelete, onActions, actionsOpen }: { design: Local
     const selection = window.getSelection()
     if (selection?.anchorNode && anchor.contains(selection.anchorNode)) selection.removeAllRanges()
     if (fromHold) {
-      // WebView may send mouse events on touch release, after the dialog has appeared under the finger.
-      const releaseEvents = ['mousedown', 'mouseup', 'click'] as const
-      const clear = (): void => {
-        releaseEvents.forEach((type) => document.removeEventListener(type, swallow, true))
-        document.removeEventListener('pointerdown', clear, true)
-        document.removeEventListener('keydown', clear, true)
-        releaseGuard.current = null
-      }
-      const swallow = (event: MouseEvent): void => {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        if (event.type === 'click') clear()
-      }
       releaseGuard.current?.()
-      releaseGuard.current = clear
-      releaseEvents.forEach((type) => document.addEventListener(type, swallow, true))
-      document.addEventListener('pointerdown', clear, true)
-      document.addEventListener('keydown', clear, true)
+      releaseGuard.current = guardHoldRelease()
     }
     touchFeedback(true)
     onActions(design, anchor)
@@ -228,8 +212,8 @@ export function LocalDesignsStrip() {
         </ul> : null}
       </div>
       {actionMenu && actions ? (
-        <Menu open anchor={actionMenu.anchor} placement="top-start" label={actions.title || msg('Untitled design')}
-          className={styles.designActions} onOpenChange={() => setActionMenu(null)}>
+        <Menu open compact anchor={actionMenu.anchor} placement="top-start" label={actions.title || msg('Untitled design')}
+          onOpenChange={() => setActionMenu(null)}>
           <MenuLabel>{actions.title || msg('Untitled design')}</MenuLabel>
           <MenuItem disabled={busy} icon={<Copy size={16} />} onSelect={() => {
             const title = msg('{title} copy', { title: actions.title || msg('Untitled design') })

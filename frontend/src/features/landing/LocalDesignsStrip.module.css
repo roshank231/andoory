@@ -337,33 +337,6 @@
   100% { transform: translateY(-1px) scale(1.006); }
 }
 
-.designActions[role='menu'] {
-  width: min(11rem, calc(100vw - 16px));
-  min-width: 0;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-  -webkit-tap-highlight-color: transparent;
-  scrollbar-width: none;
-}
-
-.designActions [role='presentation'] {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.designActions [role='menuitem'] {
-  min-height: 44px;
-  padding-block: 4px;
-  font-weight: 750;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.designActions [role='menuitem']:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--accent-lilac);
-}
-
 @media (prefers-reduced-motion: reduce) {
   :global([data-android]) .card:has(.link[data-holding]) {
     animation: none;

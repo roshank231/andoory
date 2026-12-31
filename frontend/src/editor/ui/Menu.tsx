@@ -23,6 +23,7 @@ export interface MenuItem {
   tile?: boolean
   /** A highlighted row with this short badge at the start (a file type), the hint under the label and the icon at the end. */
   feature?: string
+  accent?: 'warm'
 }
 
 interface MenuProps {
@@ -176,6 +177,7 @@ function renderItem(item: MenuItem, onClose: () => void) {
       tabIndex={-1}
       className={className}
       data-item={item.id}
+      data-accent={item.accent}
       onClick={() => {
         if (item.disabled) return
         onClose()

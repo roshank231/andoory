@@ -4,12 +4,18 @@ import { readFile } from 'node:fs/promises'
 interface TestObject {
   left: number
   top: number
+  width: number
+  height: number
+  angle: number
+  flipX: boolean
+  lockMovementX: boolean
   getCenterPoint(): { x: number; y: number }
+  calcTransformMatrix(): [number, number, number, number, number, number]
   getElement?: () => unknown
 }
 
 interface TestEditor {
-  state: { activePageId: string; zoom: number }
+  state: { activePageId: string; zoom: number; selection: { ids: string[] } }
   pageSizeOf(id: string): { width: number; height: number }
   clearSelection(): void
   getDocument(): { pages: Array<{ objects: Array<{ src?: string }> }> }
@@ -344,4 +350,128 @@ test('offers still formats and plays the GIF in both export previews', async ({ 
   expect(pixels).toEqual(['0,0,255,255', '255,0,0,255'])
   await overlay.getByRole('button', { name: 'Close', exact: true }).tap()
   await expect(overlay).toHaveCount(0)
+})
+
+test('opens the compact image actions, snaps to the painted edge, and saves on Android Back', async ({ page, context }) => {
+  await page.goto('/create?w=192&h=192')
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await page.getByTestId('ed-add-entry-image').tap()
+  const chosen = page.waitForEvent('filechooser')
+  await page.getByTestId('upload-zone').tap()
+  // A valid GIF comment extension pushes the fixture above the former 10 MiB Android cap.
+  const comment = Buffer.alloc(11 * 1024 * 1024)
+  for (let index = 0; index < comment.length; index += 256) comment[index] = 255
+  const largeGif = Buffer.concat([gif.subarray(0, -1), Buffer.from([0x21, 0xfe]), comment, Buffer.from([0, 0x3b])])
+  await (await chosen).setFiles({ name: 'large-loop.gif', mimeType: 'application/octet-stream', buffer: largeGif })
+  await page.getByRole('button', { name: 'large-loop.gif' }).tap()
+  const imageInfo = () => page.evaluate(() => {
+    const engine = window.__doory_collab!.engine
+    const objects = engine.activeView()!.canvas.getObjects()
+    const image = objects[0]
+    if (!image) return null
+    const board = document.querySelector('[data-artboard]')!.getBoundingClientRect()
+    const [a, b, , d, x, y] = image.calcTransformMatrix()
+    return {
+      x: board.left + x * engine.state.zoom, y: board.top + y * engine.state.zoom,
+      right: x + Math.abs(a) * image.width / 2,
+      bottom: y + (Math.abs(b) * image.width + Math.abs(d) * image.height) / 2,
+      zoom: engine.state.zoom, angle: image.angle, flipX: image.flipX, locked: image.lockMovementX, count: objects.length,
+    }
+  })
+  await expect.poll(imageInfo).not.toBeNull()
+  const session = await context.newCDPSession(page)
+  const info = (await imageInfo())!
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: info.x, y: info.y }] })
+  await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{
+    x: info.x + (192 - info.right) * info.zoom - 2, y: info.y + (192 - info.bottom) * info.zoom - 2,
+  }] })
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(async () => (await imageInfo())!.right).toBeCloseTo(192, 3)
+  await expect.poll(async () => (await imageInfo())!.bottom).toBeCloseTo(192, 3)
+
+  const menu = page.getByRole('menu', { name: 'Image actions' })
+  const openMenu = async () => {
+    const { x, y } = (await imageInfo())!
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await expect(menu).toBeVisible()
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(menu).toBeVisible()
+    await expect(page.locator('[data-doory-modal]')).toHaveCount(0)
+  }
+  await openMenu()
+  await menu.getByRole('menuitem', { name: 'Mirror' }).tap()
+  await expect.poll(async () => (await imageInfo())!.flipX).toBe(true)
+  await openMenu()
+  await menu.getByRole('menuitem', { name: /Rotate/ }).tap()
+  await expect.poll(async () => (await imageInfo())!.angle).toBe(90)
+  await openMenu()
+  await menu.getByRole('menuitem', { name: 'Lock', exact: true }).tap()
+  await expect.poll(async () => (await imageInfo())!.locked).toBe(true)
+  await openMenu()
+  await menu.getByRole('menuitem', { name: 'Unlock' }).tap()
+  await expect.poll(async () => (await imageInfo())!.locked).toBe(false)
+  await openMenu()
+  await menu.getByRole('menuitem', { name: 'Duplicate' }).tap()
+  await expect.poll(async () => (await imageInfo())!.count).toBe(2)
+  // The duplicate is offset to the bottom right and overlaps the original's centre.
+  await openMenu()
+  await menu.getByRole('menuitem', { name: 'Delete' }).tap()
+  await expect(page.getByRole('alertdialog')).toHaveCount(0)
+  await expect.poll(async () => (await imageInfo())!.count).toBe(1)
+  await openMenu()
+  const back = () => page.evaluate(() => { window.dispatchEvent(new Event('doory:android-back')) })
+  await back()
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab!.engine.state.selection.ids.length)).toBe(0)
+  await back()
+  await expect(page.getByRole('heading', { name: 'Social media sizes' })).toBeVisible()
+  await page.getByRole('region', { name: 'My designs' }).getByRole('link').first().tap()
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await expect.poll(async () => (await imageInfo())?.count).toBe(1)
+})
+
+test('imports a reusable search result and shares a moving export', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: () => true })
+    Object.defineProperty(navigator, 'share', {
+      value: async ({ files }: ShareData) => {
+        const file = files![0]
+        const decoder = new ImageDecoder({ type: file.type, data: await file.arrayBuffer() })
+        await decoder.tracks.ready
+        document.body.dataset.sharedExport = `${file.name}|${file.type}|${decoder.tracks.selectedTrack?.frameCount}`
+        decoder.close()
+      },
+    })
+  })
+  const url = 'https://upload.wikimedia.org/wikipedia/commons/test/Test_loop.gif'
+  const thumb = 'https://thumb.wikimedia.org/wikipedia/commons/thumb/test/Test_loop.gif/250px-Test_loop.gif'
+  const searchInfo = {
+    mime: 'image/gif', size: gif.length, url, thumburl: thumb,
+    descriptionurl: 'https://commons.wikimedia.org/wiki/File:Test_loop.gif',
+  }
+  await page.route('https://commons.wikimedia.org/w/api.php?*', (route) => route.fulfill({
+    json: { query: { pages: [
+      { title: 'File:Test_loop.gif', imageinfo: [{ ...searchInfo, extmetadata: { License: { value: 'cc0' } } }] },
+      { title: 'File:Restricted.gif', imageinfo: [{ ...searchInfo, extmetadata: { License: { value: 'cc-by-sa-4.0' } } }] },
+    ] } },
+    headers: { 'Access-Control-Allow-Origin': '*' },
+  }))
+  await page.route(url, (route) => route.fulfill({ body: gif, contentType: 'image/gif', headers: { 'Access-Control-Allow-Origin': '*' } }))
+  await page.route(thumb, (route) => route.fulfill({ body: gif, contentType: 'image/gif' }))
+  await page.goto('/create?w=192&h=192')
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await page.getByTestId('ed-add-entry-image').tap()
+  await page.getByRole('tab', { name: 'GIFs' }).tap()
+  await page.getByRole('searchbox', { name: 'Search GIFs' }).fill('loop')
+  await page.getByRole('button', { name: 'Search', exact: true }).tap()
+  await expect(page.getByRole('button', { name: 'Add Restricted' })).toHaveCount(0)
+  const result = page.getByRole('button', { name: 'Add Test loop' })
+  await expect(result.locator('img')).toHaveAttribute('src', thumb)
+  await result.tap()
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toMatch(/^idb:\/\//)
+  await page.getByTestId('ed-share').tap()
+  const post = page.getByRole('menuitem', { name: /Export and post/ })
+  await expect(post).toContainText('GIF · 192 × 192')
+  await post.tap()
+  await expect(page.locator('body')).toHaveAttribute('data-shared-export', /\.gif\|image\/gif\|[2-9]/)
 })

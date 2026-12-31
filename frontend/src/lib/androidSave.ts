@@ -4,6 +4,7 @@ import { uuid } from './uuid'
 
 const AndroidSave = registerPlugin<{
   save(options: { cacheName: string; filename: string; mime: string; quick: boolean }): Promise<{ saved: boolean; documentUri?: string }>
+  share(options: { cacheName: string; filename: string; mime: string }): Promise<void>
   openFolder(options: { documentUri?: string }): Promise<void>
 }>('AndroidSave')
 
@@ -20,7 +21,7 @@ function base64(blob: Blob): Promise<string> {
   })
 }
 
-export async function saveToAndroid(blob: Blob, filename: string, signal?: AbortSignal, quick = false) {
+async function stageExport<T>(blob: Blob, filename: string, signal: AbortSignal | undefined, deliver: (file: { cacheName: string; filename: string; mime: string }) => Promise<T>): Promise<T> {
   const path = `doory-export-${uuid()}.tmp`
   const chunkSize = 512 * 1024
   try {
@@ -33,8 +34,16 @@ export async function saveToAndroid(blob: Blob, filename: string, signal?: Abort
       else await Filesystem.appendFile(options)
     }
     signal?.throwIfAborted()
-    return await AndroidSave.save({ cacheName: path, filename, mime: blob.type || 'application/octet-stream', quick })
+    return await deliver({ cacheName: path, filename, mime: blob.type || 'application/octet-stream' })
   } finally {
     await Filesystem.deleteFile({ path, directory: Directory.Cache }).catch(() => undefined)
   }
+}
+
+export function saveToAndroid(blob: Blob, filename: string, signal?: AbortSignal, quick = false) {
+  return stageExport(blob, filename, signal, (file) => AndroidSave.save({ ...file, quick }))
+}
+
+export function shareToAndroid(blob: Blob, filename: string, signal: AbortSignal): Promise<void> {
+  return stageExport(blob, filename, signal, (file) => AndroidSave.share(file))
 }

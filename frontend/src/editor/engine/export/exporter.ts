@@ -100,6 +100,17 @@ export async function saveQuickExport(file: ExportFile, signal: AbortSignal): Pr
   return result.saved ? { openFolder: () => openAndroidExportFolder(result.documentUri) } : false
 }
 
+export async function shareQuickExport(file: ExportFile, signal: AbortSignal): Promise<void> {
+  if (usesAndroidFilePicker()) {
+    const { shareToAndroid } = await import('@/lib/androidSave')
+    await shareToAndroid(file.blob, file.filename, signal)
+    return
+  }
+  const files = [new File([file.blob], file.filename, { type: file.blob.type })]
+  if (!navigator.canShare?.({ files })) throw new ExportError('File sharing is unavailable here. Use Quick export to save the file.')
+  await navigator.share({ files })
+}
+
 /** Copies the current page to the clipboard as a PNG. */
 export async function copyPageAsPng(engine: EditorEngine): Promise<void> {
   const page = engine.getPage(engine.state.activePageId)

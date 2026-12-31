@@ -155,6 +155,15 @@
   background: var(--color-brand-soft);
   border-color: var(--color-brand);
 }
+
+.feature[data-accent='warm'] {
+  background: var(--color-danger-soft);
+  border-color: color-mix(in srgb, var(--color-danger) 24%, var(--ed-border));
+}
+
+.feature[data-accent='warm']:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--color-danger) 18%, var(--color-danger-soft));
+}
 .badge {
   flex: none;
   width: 38px;

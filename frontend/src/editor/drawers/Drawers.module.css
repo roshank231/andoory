@@ -32,6 +32,80 @@
   outline: none;
   box-shadow: var(--focus-ring);
 }
+.tabs[data-touch] .tab {
+  min-width: 0;
+  height: 44px;
+}
+
+.gifSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.gifSearch input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--ed-border);
+  border-radius: 9px;
+  background: var(--ed-surface);
+  color: var(--ed-text);
+  font: 400 16px / 1 var(--font-sans);
+}
+.gifSearch button {
+  min-height: 44px;
+}
+.gifSearch ~ .sources button {
+  min-height: 44px;
+}
+.gifResults {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0;
+}
+.gifResult {
+  overflow: hidden;
+  border: 1px solid var(--ed-border);
+  border-radius: 9px;
+  background: var(--ed-surface);
+  font: 500 12px / 1.4 var(--font-sans);
+}
+.gifResult a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--ed-text-dim);
+}
+.gifTile {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ed-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gifTile:active {
+  background: var(--ed-accent-glow);
+}
+.gifTile img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--ed-surface-2);
+}
+.gifTile span {
+  overflow: hidden;
+  padding: 6px 8px 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 .gridHelp {
   margin: -4px 0 12px;

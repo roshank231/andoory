@@ -67,6 +67,7 @@ export interface ContextMenuState {
   x: number
   y: number
   pageId: string
+  quickImage?: boolean
 }
 
 export interface CropState {

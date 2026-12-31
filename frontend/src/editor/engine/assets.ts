@@ -53,6 +53,14 @@ export class AssetManager {
   }
 
   async upload(file: File | Blob, name?: string): Promise<AssetRef> {
+    if (file.type !== 'image/gif' && (!file.type || file.type === 'application/octet-stream' || (file instanceof File && /\.gif$/i.test(file.name)))) {
+      const signature = await file.slice(0, 6).text()
+      if (signature === 'GIF87a' || signature === 'GIF89a') {
+        file = file instanceof File
+          ? new File([file], file.name, { type: 'image/gif', lastModified: file.lastModified })
+          : file.slice(0, file.size, 'image/gif')
+      }
+    }
     validateImageFile(file)
     return this.adapter.uploadAsset(file, name ? { name } : undefined)
   }
