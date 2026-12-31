@@ -3,7 +3,7 @@ import { safeGetItem, safeSetItem } from '@/lib/storage'
 import { ANDROID_BUILD } from '@/lib/android'
 import type { DoryDocument } from '@/types/document'
 import { createIndexedDbStore, createMemoryStore, mapStorageError, openDatabase, type LocalStore } from './store'
-import type { LocalAsset, LocalDesign, LocalDesignSummary, StorageMode, StorageUsage } from './types'
+import { LocalStorageError, type LocalAsset, type LocalDesign, type LocalDesignSummary, type StorageMode, type StorageUsage } from './types'
 
 const PERSIST_FLAG = 'doory-storage-persist-requested'
 
@@ -12,6 +12,7 @@ export interface SaveLocalDesignInput {
   title: string
   document: DoryDocument
   thumbnail?: Blob
+  kind?: 'template'
 }
 
 export interface NewLocalAssetInput {
@@ -99,14 +100,14 @@ export class LocalRepository {
     return (await store.getDesign(id)) ?? null
   }
 
-  async createDesign(input: { title: string; document: DoryDocument; thumbnail?: Blob }): Promise<LocalDesign> {
-    return this.saveDesign({ id: newId(), title: input.title, document: input.document, thumbnail: input.thumbnail })
+  async createDesign(input: Omit<SaveLocalDesignInput, 'id'>): Promise<LocalDesign> {
+    return this.saveDesign({ id: newId(), ...input })
   }
 
   /** Upsert without dropping metadata owned by the design list. */
-  async saveDesign(input: SaveLocalDesignInput): Promise<LocalDesign> {
+  async saveDesign(input: SaveLocalDesignInput, requireExisting = false): Promise<LocalDesign> {
     const now = Date.now()
-    const design = await this.updateDesign(input.id, (existing) => ({
+    const design = await this.updateDesign(input.id, (existing) => requireExisting && !existing ? undefined : ({
       id: input.id,
       title: input.title,
       document: input.document,
@@ -114,10 +115,11 @@ export class LocalRepository {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
       pinnedAt: existing?.pinnedAt,
-      kind: existing?.kind,
+      kind: existing?.kind ?? input.kind,
     }))
+    if (!design) throw new LocalStorageError('This project has been deleted.')
     void this.requestPersistence()
-    return design!
+    return design
   }
 
   async duplicateDesign(id: string, title: string): Promise<void> {
@@ -221,6 +223,12 @@ export class LocalRepository {
       URL.revokeObjectURL(url)
       this.objectUrls.delete(key)
     }
+  }
+
+  async deleteCollection(scope: 'designs' | 'templates' | 'uploads'): Promise<void> {
+    await (await this.store()).deleteCollection(scope)
+    if (scope === 'uploads') this.revokeObjectUrls()
+    this.listeners.forEach((listener) => listener())
   }
 
   /** A cached `blob:` URL for a stored asset (or null when it no longer exists). */

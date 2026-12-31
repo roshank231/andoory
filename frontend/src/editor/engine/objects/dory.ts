@@ -35,6 +35,8 @@ export interface DoryProps {
   effects?: ObjectEffects
   maskShape?: MaskShape
   maskRadius?: number
+  /** Visible polygon after a crop to the page, expressed as fractions of the image frame. */
+  canvasCrop?: Array<{ x: number; y: number }>
   assetId?: string
   elementId?: string
   colorMap?: Record<string, string | Extract<FillSpec, { type: 'gradient' }>>

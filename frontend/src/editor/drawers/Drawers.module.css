@@ -105,6 +105,19 @@
   border-radius: 12px;
   background: var(--ed-surface-2);
   transition: transform var(--ed-dur);
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+.mediaTile[data-pinned], .mediaTile[data-menu-open] {
+  border-color: var(--ed-accent);
+}
+.mediaTile[data-holding] {
+  animation: media-hold 450ms ease-out both;
+}
+@keyframes media-hold {
+  35% { transform: scale(.982) rotate(-.5deg); }
+  75% { transform: scale(1.012) rotate(.35deg); }
 }
 .mediaTile:has(.mediaAdd:active) {
   transform: scale(0.98);
@@ -133,32 +146,16 @@
 .mediaAdd img[data-contain] {
   object-fit: contain;
 }
-.mediaPin {
+.upscaleBadge {
   position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.mediaPin span {
-  display: grid;
-  place-items: center;
-  width: 27px;
-  height: 27px;
-  border-radius: 50%;
+  inset: 6px 6px auto auto;
+  padding: 2px 6px;
+  border-radius: 5px;
   background: #1a1424d9;
   color: white;
+  font: 700 12px / 1.2 var(--font-sans);
+  pointer-events: none;
 }
-.mediaPin[aria-pressed='true'] span {
-  background: var(--ed-accent);
-  color: var(--color-on-accent, #fff);
-}
-.mediaPin:focus-visible,
 .mediaAdd:focus-visible {
   outline: 2px solid var(--ed-accent);
   outline-offset: -3px;
@@ -166,6 +163,7 @@
 @media (prefers-reduced-motion: reduce) {
   .mediaTile {
     transition: none;
+    animation: none;
   }
 }
 

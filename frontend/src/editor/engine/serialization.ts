@@ -41,6 +41,7 @@ export const EXTRA_PROPS: readonly string[] = [
   /** Mask frame of an image or placeholder. */
   'maskShape',
   'maskRadius',
+  'canvasCrop',
   /** Server asset UUID (tracing / cleanup). */
   'assetId',
   /** Catalog element this was created from, and its colour overrides. */
@@ -124,7 +125,7 @@ function dehydrateTree(json: DocObject, obj: FabricObject): DocObject {
     delete out.filters
     if (d.filterSpecs && d.filterSpecs.length > 0) out.filters = d.filterSpecs
     delete out.filterSpecs
-    if (d.maskShape || d.slot) delete out.clipPath
+    if (d.maskShape || d.slot || d.canvasCrop) delete out.clipPath
   }
   if (typeof d.curveAmount === 'number' && d.curveAmount !== 0) for (const p of PATH_PROPS) delete out[p]
   if (!d.curveAmount) delete out.curveAmount

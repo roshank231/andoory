@@ -1,4 +1,8 @@
 import { Crop, Frame, Replace } from 'lucide-react'
+import { useState } from 'react'
+import { ANDROID_BUILD } from '@/lib/android'
+import { msg } from '@/i18n/catalog'
+import { touchFeedback } from '@/lib/touchFeedback'
 import { I } from '../../chrome/icons'
 import { useEditor, useSelection } from '../../context'
 import { isBackgroundRemovalAvailable } from '../../engine/bgRemoval'
@@ -10,6 +14,8 @@ import type { ImageFilterSpec, MaskShape } from '@/types/document'
 import { t } from '../../strings'
 import { Slider } from '../../ui/Slider'
 import { Switch } from '../../ui/Switch'
+import { Button } from '../../ui/Button'
+import { Dialog } from '../../ui/Dialog'
 import { OpacityTool } from '../controls'
 import { Field, PopoverStack, PopoverTool, ToolButton } from '../parts'
 import ed from '../../chrome/ed.module.css'
@@ -96,6 +102,8 @@ export function AdjustPanel() {
 export function ImageSection() {
   const editor = useEditor()
   const sel = useSelection()
+  const [cropTarget, setCropTarget] = useState<string>()
+  const canTrim = ANDROID_BUILD && editor.crop.canCropToCanvas()
   const fillsPlaceholder = sel.objects[0]?.slot !== undefined
   // The in-browser model, or a server option for this user (the list arrives a moment later).
   const removal = useBackgroundRemovalOptions()
@@ -107,10 +115,28 @@ export function ImageSection() {
           <span className={ed.textButton}>{t.ctx.resetPlaceholder}</span>
         </ToolButton>
       ) : (
-        <ToolButton label={t.toolbar.crop} shortcut="Enter" testId="ed-crop" onClick={() => void editor.crop.start()}>
+        <ToolButton label={t.toolbar.crop} shortcut="Enter" testId="ed-crop" attention={canTrim} onClick={() => {
+          if (editor.crop.canCropToCanvas() && ANDROID_BUILD && sel.ids[0]) {
+            touchFeedback()
+            setCropTarget(sel.ids[0])
+          } else void editor.crop.start()
+        }}>
           <Crop size={18} aria-hidden="true" />
         </ToolButton>
       )}
+      {cropTarget && sel.ids[0] === cropTarget ? (
+        <Dialog title={msg('Crop to canvas?')} width={355} onClose={() => setCropTarget(undefined)} footer={
+          <>
+            <Button onClick={() => { setCropTarget(undefined); void editor.crop.start() }}>{msg('Manual crop')}</Button>
+            <Button variant="primary" onClick={() => {
+              setCropTarget(undefined)
+              if (editor.crop.toCanvas()) touchFeedback()
+            }}>{msg('Crop to canvas')}</Button>
+          </>
+        }>
+          <p>{msg('Trim the parts outside the canvas. You can undo the crop.')}</p>
+        </Dialog>
+      ) : null}
       {isUpscaleSupported() && editor.style.canUpscale() ? (
         <ToolButton label={t.toolbar.upscale} featured testId="ed-upscale" onClick={() => editor.openDialog('upscale')}>
           {I.upscale}

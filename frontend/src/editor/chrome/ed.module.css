@@ -901,3 +901,17 @@
 :global([data-android]) .stripArrow {
   width: 48px;
 }
+.toolBtn[data-attention] {
+  color: var(--ed-accent);
+  box-shadow: inset 0 0 0 1px var(--ed-accent), 0 0 8px var(--ed-accent-glow);
+}
+.toolBtn[data-attention] svg {
+  animation: crop-attention 480ms ease-in-out 2;
+}
+@keyframes crop-attention {
+  25% { transform: rotate(-8deg); }
+  70% { transform: rotate(7deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toolBtn[data-attention] svg { animation: none; }
+}

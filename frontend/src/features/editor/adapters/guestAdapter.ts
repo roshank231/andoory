@@ -73,7 +73,7 @@ export function createGuestAdapter(options: GuestAdapterOptions): EditorAdapter 
 
   return {
     async save({ document, title, thumbnail }) {
-      await repo.saveDesign({ id: options.localId, title, document, thumbnail })
+      await repo.saveDesign({ id: options.localId, title, document, thumbnail }, ANDROID_BUILD)
       return { savedAt: Date.now() }
     },
     requireAccount,

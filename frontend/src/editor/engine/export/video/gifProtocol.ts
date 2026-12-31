@@ -6,6 +6,7 @@ export interface GifSetup {
   /** 0 = forever, 1 = once, n = n times in all. */
   loops: number
   dither: boolean
+  preserveTransparency?: boolean
   /** The write stops with an error once the file would pass this many bytes. */
   maxBytes: number
 }

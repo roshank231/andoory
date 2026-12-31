@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { useLocale } from '@/i18n/useLocale'
 import { ANDROID_BUILD } from '@/lib/android'
 import { EDITOR_BACK } from '@/lib/androidBack'
+import { EditorSkeleton } from '@/features/editor/EditorStates'
 import type { EditorAppProps, EditorHandle } from '@/types/adapter'
 import './builtins/commands'
 import './builtins/audio'
@@ -60,6 +61,18 @@ export const EditorApp = forwardRef<EditorHandle, EditorAppProps>(function Edito
   useLocale()
   const { document: doc, meta, adapter, onTitleChange, onSaveStateChange, onConflictResolve, topBarStart, topBarEnd } = props
   const [engine] = useState(() => new EditorEngine({ adapter, document: doc, meta }))
+  const [opening, setOpening] = useState(ANDROID_BUILD)
+  useEffect(() => {
+    if (!ANDROID_BUILD) return
+    let active = true
+    let frame = 0
+    void engine.whenView(engine.state.activePageId).then((view) => {
+      if (!active) return
+      view.canvas.renderAll()
+      frame = requestAnimationFrame(() => { if (active) setOpening(false) })
+    })
+    return () => { active = false; cancelAnimationFrame(frame) }
+  }, [engine])
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const [stripOpen, setStripOpen] = useState(false)
@@ -184,7 +197,9 @@ export const EditorApp = forwardRef<EditorHandle, EditorAppProps>(function Edito
   const onTitle = (title: string): void => latest.current.onTitleChange?.(title)
 
   return (
-    <div ref={setRootEl} className={styles.root} data-editor-root aria-label={t.appLabel} role="application">
+    <>
+    {opening ? <div className={styles.opening}><EditorSkeleton /></div> : null}
+    <div ref={setRootEl} className={styles.root} data-editor-root data-opening={opening || undefined} aria-label={t.appLabel} role="application">
       <EditorProvider engine={engine} portalRoot={root} collab={session}>
         <ChromeProvider>
           <TopBar start={topBarStart} end={topBarEnd} onTitle={onTitle} onPresent={() => engine.openDialog('presenter')} />
@@ -213,5 +228,6 @@ export const EditorApp = forwardRef<EditorHandle, EditorAppProps>(function Edito
         <LiveRegion />
       </EditorProvider>
     </div>
+    </>
   )
 })

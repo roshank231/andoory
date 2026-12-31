@@ -28,6 +28,28 @@
   border-left-color: var(--color-success);
 }
 
+.toast[data-compact] {
+  align-self: center;
+  width: max-content;
+  max-width: 100%;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(22 19 26 / 82%);
+  color: #fff;
+  box-shadow: none;
+  text-align: center;
+  animation-duration: 140ms;
+}
+.toast[data-compact] .title { font-size: var(--text-sm); }
+
+.region:has(.toast[data-compact]) {
+  right: 16px;
+  left: 16px;
+  bottom: 64px;
+  width: auto;
+}
+
 :global([data-android]) .toast[data-variant='success'] {
   pointer-events: none;
 }

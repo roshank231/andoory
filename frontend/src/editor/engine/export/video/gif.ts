@@ -45,13 +45,23 @@ export function createGifWriter(setup: GifSetup): GifWriter {
     if (!held) return
     // `gifenc` accepts only the plain byte array types; the view is the same memory.
     const bytes = new Uint8Array(held.buffer, held.byteOffset, held.byteLength)
-    const palette = quantize(bytes, 256, { format: 'rgb565' })
-    const index = setup.dither ? ditherToPalette(held, width, height, palette) : applyPalette(bytes, palette, 'rgb565')
+    const alpha = setup.preserveTransparency === true
+    const format = alpha ? 'rgba4444' : 'rgb565'
+    const quantized = quantize(bytes, alpha ? 255 : 256, { format, ...(alpha ? { oneBitAlpha: 127, clearAlpha: true } : {}) })
+    // Reserve the same clear index in every frame, including opaque frames before a transparent one.
+    const palette = alpha ? [[0, 0, 0, 0], ...quantized.filter((entry) => entry[3] !== 0)] : quantized
+    const index = setup.dither && !alpha ? ditherToPalette(held, width, height, palette) : applyPalette(bytes, palette, format)
+    if (alpha) {
+      for (let i = 0; i < index.length; i++) if (held[i * 4 + 3] < 128) index[i] = 0
+    }
     let remaining = heldDelay
     // A frame shown for longer than the format can count is written again.
     do {
       const delay = Math.min(remaining, MAX_DELAY_CS)
-      encoder.writeFrame(index, width, height, { palette, delay: delay * 10, repeat, first: written === 0 })
+      encoder.writeFrame(index, width, height, {
+        palette, delay: delay * 10, repeat, first: written === 0,
+        ...(alpha ? { transparent: true, transparentIndex: 0, dispose: 2 } : {}),
+      })
       written += 1
       remaining -= delay
     } while (remaining > 0)

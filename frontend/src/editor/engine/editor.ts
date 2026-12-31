@@ -5,6 +5,7 @@
  * store and calls these methods.
  */
 import { ActiveSelection, type FabricObject } from 'fabric'
+import { ANDROID_BUILD } from '@/lib/android'
 import type { EditorAdapter, EditorMeta } from '@/types/adapter'
 import type { DocObject, DocPage, DoryDocument } from '@/types/document'
 import { getSizePresets, loadSizePresets, subscribeSizePresets, type SafeZone } from '@/lib/sizePresets'
@@ -760,7 +761,7 @@ export class EditorEngine implements PageCanvasHost {
   toast(message: string, tone: Toast['tone'] = 'info', action?: Toast['action']): void {
     const id = ++this.toastSeq
     this.store.setState((s) => ({ toasts: [...s.toasts.slice(-3), { id, message, tone, action }] }))
-    setTimeout(() => this.dismissToast(id), tone === 'error' ? 7000 : 4000)
+    setTimeout(() => this.dismissToast(id), tone === 'error' ? 7000 : ANDROID_BUILD && tone === 'success' && !action ? 1500 : 4000)
   }
 
   dismissToast(id: number): void {

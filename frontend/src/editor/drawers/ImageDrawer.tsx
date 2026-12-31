@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { msg } from '@/i18n/catalog'
 import { ANDROID_BUILD } from '@/lib/android'
 import { touchFeedback } from '@/lib/touchFeedback'
+import { ConfirmDialog } from '@/ui'
 import type { AssetRef } from '@/types/adapter'
 import type { Asset } from '@/types/api'
 import { I } from '../chrome/icons'
@@ -63,6 +64,8 @@ function UploadsTab({ close }: PanelProps) {
   const [over, setOver] = useState(false)
   const [failed, setFailed] = useState(false)
   const [pins, setPins] = useState(() => ANDROID_BUILD ? readMediaHistory().pins : {})
+  const [pendingRemoval, setPendingRemoval] = useState<AssetRef>()
+  const [removing, setRemoving] = useState(false)
 
   const sessionIds = new Set(session.map((u) => u.id))
   const images: AssetRef[] = [...session, ...library.items.filter((a) => !sessionIds.has(a.id)).map(toRef)].filter((a) => !removed.has(a.id))
@@ -130,13 +133,22 @@ function UploadsTab({ close }: PanelProps) {
             {[...images].sort((a, b) => (pins[b.url] ?? 0) - (pins[a.url] ?? 0)).map((img) => (
               <MediaTile key={img.id} name={img.name} src={img.thumbUrl || img.url} upload
                 onAdd={() => { touchFeedback(); place(img) }} pinned={!!pins[img.url]}
-                onPin={() => setPins(toggleMediaPin(img.url).pins)} />
+                onPin={() => setPins(toggleMediaPin(img.url).pins)}
+                onDelete={() => setPendingRemoval(img)} />
             ))}
           </div> : images.map((img) => (
             <Thumb key={img.id} asset={img} onPlace={() => place(img)} onDelete={library.items.some((a) => a.id === img.id) || sessionIds.has(img.id) ? () => void remove(img) : undefined} />
           ))}
         </>
       ) : null}
+      {ANDROID_BUILD ? <ConfirmDialog open={!!pendingRemoval} title={msg('Delete upload?')}
+        description={msg('This removes the upload from Andoory. Designs and templates that use it will lose access to the file.')}
+        confirmLabel={msg('Delete upload')} tone="danger" loading={removing} onCancel={() => setPendingRemoval(undefined)}
+        onConfirm={async () => {
+          if (!pendingRemoval || removing) return
+          setRemoving(true)
+          try { await remove(pendingRemoval); setPendingRemoval(undefined) } finally { setRemoving(false) }
+        }} /> : null}
       {library.error && images.length === 0 ? (
         <p className={styles.error} role="alert">
           {t.imageDrawer.libraryFailed}

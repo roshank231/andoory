@@ -1,4 +1,5 @@
 import { msg } from '@/i18n/catalog'
+import { ANDROID_BUILD } from '@/lib/android'
 import { AlertCircle, CheckCircle2, Info, TriangleAlert, X } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Portal } from './Portal'
@@ -65,7 +66,8 @@ const ICONS: Record<ToastVariant, ReactNode> = {
 
 function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss(id: number): void }) {
   const [paused, setPaused] = useState(false)
-  const duration = item.duration ?? (item.action ? 8000 : 5000)
+  const compact = ANDROID_BUILD && item.variant === 'success' && !item.action && !item.description
+  const duration = item.duration ?? (compact ? 1500 : item.action ? 8000 : 5000)
   useEffect(() => {
     if (duration === 0 || paused) return undefined
     const timer = window.setTimeout(() => onDismiss(item.id), duration)
@@ -76,6 +78,7 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss(id: number)
     <div
       className={styles.toast}
       data-variant={item.variant}
+      data-compact={compact || undefined}
       role={item.variant === 'error' ? 'alert' : 'status'}
       aria-live={item.variant === 'error' ? 'assertive' : 'polite'}
       onMouseEnter={() => setPaused(true)}
@@ -83,9 +86,9 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss(id: number)
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <span className={styles.icon} aria-hidden="true">
+      {!compact ? <span className={styles.icon} aria-hidden="true">
         {ICONS[item.variant]}
-      </span>
+      </span> : null}
       <div className={styles.content}>
         <p className={styles.title}>{item.title}</p>
         {item.description ? <p className={styles.description}>{item.description}</p> : null}
@@ -102,7 +105,7 @@ function ToastView({ item, onDismiss }: { item: ToastItem; onDismiss(id: number)
           {item.action.label}
         </button>
       ) : null}
-      <IconButton label={msg("Dismiss notification")} size="sm" icon={<X size={16} />} onClick={() => onDismiss(item.id)} />
+      {!compact ? <IconButton label={msg("Dismiss notification")} size="sm" icon={<X size={16} />} onClick={() => onDismiss(item.id)} /> : null}
     </div>
   )
 }

@@ -1,4 +1,5 @@
-import type { FabricImage } from 'fabric'
+import { FabricImage } from 'fabric'
+import { canvasIntersection, cropToCanvas } from '../canvasCrop'
 import { CropSession } from '../crop'
 import type { EditorEngine } from '../editor'
 import { asDory } from '../objects/dory'
@@ -13,6 +14,25 @@ export class CropApi {
 
   get active(): boolean {
     return this.session !== null
+  }
+
+  private selectedPicture(): FabricImage | undefined {
+    const objects = this.engine.activeView()?.selectedObjects()
+    const image = objects?.length === 1 ? objects[0] : undefined
+    return image instanceof FabricImage && !image.group && !asDory(image).locked && !hasSlot(image) ? image : undefined
+  }
+
+  canCropToCanvas(): boolean {
+    const image = this.selectedPicture()
+    return !!image && !!canvasIntersection(image, this.engine.pageSizeOf(this.engine.state.activePageId))
+  }
+
+  toCanvas(): boolean {
+    const image = this.selectedPicture()
+    if (!image || this.engine.readOnly || !cropToCanvas(image, this.engine.pageSizeOf(this.engine.state.activePageId))) return false
+    this.engine.activeView()?.canvas.requestRenderAll()
+    this.engine.commitActive({ label: t.history.crop })
+    return true
   }
 
   async start(): Promise<void> {

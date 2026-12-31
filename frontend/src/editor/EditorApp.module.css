@@ -108,3 +108,12 @@
     transition-duration: 0.01ms !important;
   }
 }
+.opening {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--color-bg);
+}
+.root[data-opening] {
+  visibility: hidden;
+}

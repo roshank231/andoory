@@ -2,6 +2,7 @@ import { ChevronLeft, ExternalLink, Search, Settings2, WifiOff } from 'lucide-re
 import { useEffect, useRef, useState } from 'react'
 import { msg } from '@/i18n/catalog'
 import { EDITOR_BACK } from '@/lib/androidBack'
+import { openExternalLink } from '@/lib/androidSave'
 import { touchFeedback } from '@/lib/touchFeedback'
 import { useOnline } from '@/lib/useOnline'
 import type { Asset } from '@/types/api'
@@ -14,7 +15,9 @@ import { MediaTile } from './MediaTile'
 import { loadMediaHistory, readMediaHistory, toggleMediaPin } from './mediaHistory'
 import styles from './Drawers.module.css'
 
-function RecentGifs({ available, add, busy }: { available: boolean; add: (gif: { name: string; url: string; id?: string; preview?: string }) => void; busy: boolean }) {
+type GifEntry = { name: string; url: string; id?: string; preview?: string; pageUrl?: string }
+
+function RecentGifs({ available, add, busy }: { available: boolean; add: (gif: GifEntry) => void; busy: boolean }) {
   const editor = useEditor()
   const library = useAsyncList<Asset>((page) => editor.adapter.services.assets.list({ kind: 'image', page }), 'local-gifs')
   const [history, setHistory] = useState(readMediaHistory)
@@ -36,6 +39,9 @@ function RecentGifs({ available, add, busy }: { available: boolean; add: (gif: {
       <div className={styles.gifResults}>
         {gifs.slice(0, limit).map((gif) => <MediaTile key={gif.url} name={gif.name} src={gif.preview ?? gif.url}
           pinned={!!history.pins[gif.url]} onPin={() => setHistory(toggleMediaPin(gif.url))}
+          onOpenLink={local.has(gif.url) ? undefined : () => void openExternalLink(gif.pageUrl ?? gif.url).catch(() => {
+            editor.toast(msg('Couldn’t open the GIF link.'), 'error')
+          })}
           disabled={busy} unavailable={!available && !local.has(gif.url)}
           onAdd={() => add({ ...gif, id: local.get(gif.url)?.id })} />)}
       </div>
@@ -65,6 +71,7 @@ export function AndroidGifTab({ close }: PanelProps) {
   const [results, setResults] = useState<GifResults>()
   const [busy, setBusy] = useState<'saving' | 'searching' | 'adding' | null>(null)
   const [error, setError] = useState('')
+  const [pins, setPins] = useState(() => readMediaHistory().pins)
   const request = useRef<AbortController | null>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
 
@@ -81,6 +88,7 @@ export function AndroidGifTab({ close }: PanelProps) {
       requestAnimationFrame(() => searchButton.current?.focus({ preventScroll: true }))
     }
     const back = (event: Event): void => {
+      if (document.querySelector('#image-panel-gifs [data-menu-open]')) return
       event.preventDefault()
       collapse()
     }
@@ -197,7 +205,7 @@ export function AndroidGifTab({ close }: PanelProps) {
     }
   }
 
-  const add = async (gif: { name: string; url: string; id?: string; preview?: string }) => {
+  const add = async (gif: GifEntry) => {
     if (request.current || ((offline || disabled) && !gif.id)) return
     const controller = new AbortController()
     request.current = controller
@@ -286,7 +294,9 @@ export function AndroidGifTab({ close }: PanelProps) {
           {results && !results.items.length ? <p className={styles.note}>{msg('No GIFs found. Try another search.')}</p> : null}
           {results ? <>
             <div className={styles.gifResults}>{results.items.map((gif) => (
-              <MediaTile key={gif.url} name={gif.name} src={gif.preview} disabled={!!busy} onAdd={() => void add(gif)} />
+              <MediaTile key={gif.url} name={gif.name} src={gif.preview} disabled={!!busy} onAdd={() => void add(gif)}
+                pinned={!!pins[gif.url]} onPin={() => setPins(toggleMediaPin(gif.url, gif).pins)}
+                onOpenLink={() => void openExternalLink(gif.pageUrl ?? gif.url).catch(() => setError(msg('Couldn’t open the GIF link.')))} />
             ))}</div>
             {results.next ? <button type="button" className={ed.btn} disabled={!!busy} onClick={() => void search(term, results.next)}>{msg('Load more')}</button> : null}
           </> : null}

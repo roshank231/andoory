@@ -2,7 +2,8 @@ import { localRepository } from '@/lib/local'
 import { safeGetItem, safeSetItem } from '@/lib/storage'
 import { gifSources } from '../engine/export/video/gifSource'
 
-type UsedGif = { url: string; name: string; preview?: string; usedAt: number }
+type GifReference = { url: string; name: string; preview?: string; pageUrl?: string }
+type UsedGif = GifReference & { usedAt: number }
 type MediaHistory = { seeded?: boolean; pins: Record<string, number>; gifs: UsedGif[] }
 const STORAGE_KEY = 'andoory.media-history'
 const empty = (): MediaHistory => ({ pins: {}, gifs: [] })
@@ -23,10 +24,14 @@ function save(history: MediaHistory): void {
   safeSetItem(STORAGE_KEY, JSON.stringify({ ...history, gifs: [...pins, ...recent] }))
 }
 
-export function toggleMediaPin(url: string): MediaHistory {
+export function toggleMediaPin(url: string, ref?: GifReference): MediaHistory {
   const history = readMediaHistory()
   if (history.pins[url]) delete history.pins[url]
-  else history.pins[url] = Date.now()
+  else {
+    history.pins[url] = Date.now()
+    if (ref && !history.gifs.some((gif) => gif.url === url)) history.gifs.push({ ...ref, usedAt: 0 })
+  }
+  history.gifs = history.gifs.filter((gif) => gif.usedAt || history.pins[gif.url])
   save(history)
   return history
 }
@@ -35,7 +40,7 @@ function isKlipyGif(source: string): boolean {
   return /^https:\/\/[a-z\d.-]+\.klipy\.com\/[^?#]+\.gif(?:[?#]|$)/i.test(source)
 }
 
-export async function recordGifUse(ref: { url: string; name: string; id?: string; preview?: string }): Promise<void> {
+export async function recordGifUse(ref: GifReference): Promise<void> {
   if (!isKlipyGif(ref.url)) {
     if (!ref.url.startsWith('idb://')) return
     const asset = await localRepository.getAsset(ref.url.slice(6))
@@ -44,7 +49,7 @@ export async function recordGifUse(ref: { url: string; name: string; id?: string
   const history = readMediaHistory()
   const existing = history.gifs.find((gif) => gif.url === ref.url)
   history.gifs = history.gifs.filter((gif) => gif.url !== ref.url)
-  history.gifs.push({ url: ref.url, name: ref.name, preview: ref.preview ?? existing?.preview, usedAt: Date.now() })
+  history.gifs.push({ url: ref.url, name: ref.name, preview: ref.preview ?? existing?.preview, pageUrl: ref.pageUrl ?? existing?.pageUrl, usedAt: Date.now() })
   save(history)
 }
 

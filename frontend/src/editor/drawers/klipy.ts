@@ -24,6 +24,7 @@ interface Item {
   slug?: string
   type?: string
   title?: string
+  url?: string
   username?: string
   source?: string
   user?: { username?: string }
@@ -34,6 +35,7 @@ export interface KlipyGif {
   url: string
   preview: string
   name: string
+  pageUrl?: string
   credit: string
 }
 
@@ -61,7 +63,8 @@ function toGif(item: Item): KlipyGif[] {
   const preview = files[2] ?? files[3] ?? files[1] ?? url
   const name = item.title || item.slug || 'GIF'
   const credit = item.user?.username || item.username || item.source
-  return [{ name, url, preview, credit: typeof credit === 'string' ? credit : '' }]
+  const pageUrl = item.url && /^https:\/\/(?:www\.)?klipy\.com\//i.test(item.url) ? item.url : undefined
+  return [{ name, url, preview, pageUrl, credit: typeof credit === 'string' ? credit : '' }]
 }
 
 function customerId(): string {

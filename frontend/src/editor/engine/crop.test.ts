@@ -5,10 +5,25 @@ import { installImageStub } from '../test/imageStub'
 import { type CropGeometry, clampCrop, cropToFrame, fitAspect, frameToCrop, trimCrop } from './crop'
 import { EditorEngine } from './editor'
 import { asDory } from './objects/dory'
+import { canvasIntersection, cropToCanvas } from './canvasCrop'
 
 const base: CropGeometry = { natW: 400, natH: 200, sx: 0.5, sy: 0.5, angle: 0, flipX: false, flipY: false, ghostCenter: { x: 300, y: 200 } }
 
 describe('crop geometry', () => {
+  it('trims a rotated and mirrored picture to the page with an image-relative polygon', () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 120
+    canvas.height = 100
+    const image = new FabricImage(canvas, {
+      width: 120, height: 100, left: 15, top: 50, originX: 'center', originY: 'center', angle: 25, flipX: true,
+    })
+    expect(cropToCanvas(image, { width: 100, height: 100 })).toBe(true)
+    expect(asDory(image).canvasCrop?.length).toBeGreaterThanOrEqual(3)
+    expect(image.clipPath).toBeDefined()
+    expect(image.getElement()).toBe(canvas)
+    expect(canvasIntersection(image, { width: 100, height: 100 })).toBeUndefined()
+  })
+
   it('a full-image crop maps to a frame the size of the scaled image, centred on the ghost', () => {
     const f = cropToFrame(base, { cropX: 0, cropY: 0, width: 400, height: 200 })
     expect(f).toEqual({ cx: 300, cy: 200, w: 200, h: 100 })

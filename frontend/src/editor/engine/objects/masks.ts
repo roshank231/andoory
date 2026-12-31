@@ -2,7 +2,7 @@
  * Mask frames for images and placeholders. A `maskShape` is rebuilt into a Fabric `clipPath` in the
  * object's local coordinate space (origin at the centre), so it follows crops, scales and flips.
  */
-import { type FabricObject, Ellipse, Path, Rect } from 'fabric'
+import { type FabricObject, Ellipse, Path, Polygon, Rect } from 'fabric'
 import type { MaskShape, SlotSpec } from '@/types/document'
 import { asDory } from './dory'
 import { maskPath } from './shapeGeometry'
@@ -57,6 +57,20 @@ export function applyMask(obj: FabricObject): void {
     obj.clipPath = undefined
   } else {
     obj.clipPath = buildClipPath(shape, obj.width, obj.height, maskRadiusOf(obj))
+  }
+  const crop = asDory(obj).canvasCrop
+  if (Array.isArray(crop) && crop.length >= 3 && crop.length <= 16 && crop.every((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y))) {
+    const points = crop.map(({ x, y }) => ({ x: x * obj.width, y: y * obj.height }))
+    const left = Math.min(...points.map((p) => p.x))
+    const top = Math.min(...points.map((p) => p.y))
+    const clip = new Polygon(points, { left, top, originX: 'left', originY: 'top', strokeWidth: 0 })
+    // Our shape masks are centered in the image's coordinate system. Attach the extra crop
+    // to that centered mask when there is one, otherwise directly to the image.
+    if (obj.clipPath) {
+      const mask = obj.clipPath
+      clip.set({ left: left / mask.scaleX, top: top / mask.scaleY, scaleX: 1 / mask.scaleX, scaleY: 1 / mask.scaleY })
+      mask.clipPath = clip
+    } else obj.clipPath = clip
   }
   obj.set('dirty', true)
 }

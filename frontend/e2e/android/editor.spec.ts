@@ -22,6 +22,8 @@ interface TestEditor {
   state: { activePageId: string; zoom: number; selection: { ids: string[] } }
   pageSizeOf(id: string): { width: number; height: number }
   clearSelection(): void
+  commitActive(input: { label: string }): void
+  assets: { resolve(src: string): Promise<string> }
   getDocument(): { pages: Array<{ objects: Array<{ src?: string }> }> }
   activeView(): {
     setLayout(zoom: number, win: { x: number; y: number; width: number; height: number }): void
@@ -149,7 +151,7 @@ test('long-presses a local design to rename, duplicate, pin, and confirm deletio
   await expect(page.getByRole('status', { name: 'Saved on this device' })).toBeAttached()
   await page.goto('/')
   const section = page.getByRole('region', { name: 'My designs' })
-  await expect(section.getByRole('button', { name: 'Restore project' })).toBeVisible()
+  await expect(section.getByRole('button', { name: 'Restore project' })).toHaveCount(0)
   await expect(section.getByRole('button', { name: /Delete/ })).toHaveCount(0)
   const session = await context.newCDPSession(page)
   const card = (title: string) => section.getByText(title, { exact: true })
@@ -503,6 +505,13 @@ async function mockGifSettings(page: Page) {
   })
 }
 
+async function tileMenu(tile: ReturnType<Page['getByRole']>, page: Page) {
+  await tile.press('Shift+F10')
+  const menu = page.getByRole('menu', { name: /Actions for/ })
+  await expect(menu).toBeVisible()
+  return menu
+}
+
 test('disables online GIFs, re-enables setup and shows uploaded GIFs while offline', async ({ page, context }) => {
   await mockGifSettings(page)
   await openSquare(page)
@@ -513,8 +522,8 @@ test('disables online GIFs, re-enables setup and shows uploaded GIFs while offli
     await (await chosen).setFiles({ name, mimeType: 'image/gif', buffer: gif })
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
   }
-  await page.getByRole('button', { name: 'Pin second.gif' }).tap()
-  await expect(page.getByRole('button', { name: 'Pin second.gif' })).toHaveAttribute('aria-pressed', 'true')
+  const second = page.getByRole('button', { name: 'second.gif', exact: true })
+  await (await tileMenu(second, page)).getByRole('menuitem', { name: 'Pin', exact: true }).tap()
   await page.getByRole('button', { name: 'first.gif', exact: true }).tap()
   await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toMatch(/^idb:\/\//)
   await page.getByTestId('ed-add-entry-image').tap()
@@ -527,7 +536,9 @@ test('disables online GIFs, re-enables setup and shows uploaded GIFs while offli
   await expect(key).toHaveCount(0)
   await page.reload()
   await page.getByTestId('ed-add-entry-image').tap()
-  await expect(page.getByRole('button', { name: 'Pin second.gif' })).toHaveAttribute('aria-pressed', 'true')
+  const menu = await tileMenu(second, page)
+  await expect(menu.getByRole('menuitem', { name: 'Unpin' })).toBeVisible()
+  await menu.press('Escape')
   await tab.tap()
   const recent = page.getByRole('region', { name: 'Recent GIFs' })
   await expect(recent.getByRole('button', { name: 'Add second.gif' })).toHaveCount(0)
@@ -619,12 +630,14 @@ test('validates a KLIPY key, persists preferences and shares a linked animated r
   await page.reload()
   await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.getDocument().pages[0].objects[0]?.src)).toBe(url)
   await open()
-  const pin = page.getByRole('button', { name: 'Pin Test loop' })
-  await pin.tap()
-  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  const tile = page.getByRole('button', { name: 'Add Test loop', exact: true })
+  await (await tileMenu(tile, page)).getByRole('menuitem', { name: 'Pin', exact: true }).tap()
   await page.reload()
   await open()
-  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  const actions = await tileMenu(tile, page)
+  await expect(actions.getByRole('menuitem', { name: 'Unpin' })).toBeVisible()
+  await expect(actions.getByRole('menuitem', { name: 'Open link' })).toBeEnabled()
+  await actions.press('Escape')
   await context.setOffline(true)
   await expect(page.getByRole('button', { name: 'Add Test loop' })).toBeDisabled()
   await context.setOffline(false)
@@ -743,6 +756,7 @@ test('keeps four designs on Home, copies and edits templates independently, and 
     await (await hold(designs.getByRole('link').first())).getByRole('menuitem', { name: 'Delete', exact: true }).tap()
     await page.getByRole('button', { name: 'Delete design', exact: true }).tap()
   }
+  await expect(designs.locator('li')).toHaveCount(0)
   for (let i = 0; i < 5; i++) {
     await page.goto(`/create?w=${192 + i}&h=192`)
     await expect(page.locator('canvas.upper-canvas')).toBeVisible()
@@ -755,4 +769,129 @@ test('keeps four designs on Home, copies and edits templates independently, and 
   await expect(designs.locator('li')).toHaveCount(5)
   await back()
   await expect(designs.locator('li')).toHaveCount(4)
+})
+
+test('backs up only selected projects, keeps the two libraries separate, and confirms deletion from Settings', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    const headers = {
+      AndroidSave: ['chooseFolder', 'folderSettings', 'save', 'clearFolder', 'resetApp'],
+      Filesystem: ['writeFile', 'appendFile', 'deleteFile'],
+    }
+    Object.assign(window, { Capacitor: {
+      PluginHeaders: Object.entries(headers).map(([name, methods]) => ({ name, methods: methods.map((method) => ({ name: method, rtype: 'promise' })) })),
+      nativePromise: async (plugin: string, method: string, input: { purpose?: string; cacheName?: string; path?: string; data?: string; backup?: boolean }) => {
+        if (plugin === 'Filesystem') {
+          if (input.path && input.data) sessionStorage.setItem(input.path, input.data)
+          return {}
+        }
+        if (method === 'folderSettings') return JSON.parse(sessionStorage.getItem('folders') ?? '{}')
+        if (method === 'chooseFolder') {
+          const current = JSON.parse(sessionStorage.getItem('folders') ?? '{}')
+          sessionStorage.setItem('folders', JSON.stringify({ ...current, [input.purpose!]: 'Test folder' }))
+          return { selected: true, name: 'Test folder' }
+        }
+        if (method === 'save' && input.backup && input.cacheName && sessionStorage.getItem(input.cacheName)?.startsWith('UEs')) {
+          const count = Number(sessionStorage.getItem('backup-count') ?? '0')
+          sessionStorage.setItem('backup-count', String(count + 1))
+          return { saved: true }
+        }
+        if (method === 'resetApp') sessionStorage.setItem('test-reset-confirmed', 'true')
+        return {}
+      },
+    } })
+  })
+  for (const width of [200, 202, 204]) {
+    await page.goto(`/create?w=${width}&h=200`)
+    await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  }
+  await page.goto('/')
+  const designs = page.getByRole('region', { name: 'My designs' })
+  const templates = page.getByRole('region', { name: 'Templates' })
+  const cardMenu = page.getByRole('menu', { name: 'Untitled design', exact: true })
+  await designs.getByRole('link').first().press('Shift+F10')
+  await cardMenu.getByRole('menuitem', { name: 'Create template' }).tap()
+  await expect(templates.getByRole('link')).toHaveCount(1)
+  await designs.getByRole('link').first().press('Shift+F10')
+  await cardMenu.getByRole('menuitem', { name: 'Select', exact: true }).tap()
+  await expect(page.locator('#local-templates')).toHaveAttribute('inert', '')
+  await designs.getByRole('button', { name: /Untitled design preview/ }).nth(1).tap()
+  await expect(designs.getByText('2 selected')).toBeVisible()
+  await designs.getByRole('button', { name: 'Back up selected' }).tap()
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('backup-count'))).toBe('2')
+  await designs.getByRole('button', { name: 'Delete selected' }).tap()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete selected' }).tap()
+  await expect(designs.getByRole('link')).toHaveCount(1)
+  await expect(templates.getByRole('link')).toHaveCount(1)
+  await page.getByRole('link', { name: 'Settings', exact: true }).tap()
+  await page.getByRole('button', { name: 'Set default export location' }).tap()
+  await expect(page.getByText('Test folder', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Back up all templates' }).tap()
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('backup-count'))).toBe('3')
+  await page.getByRole('button', { name: 'Permanently delete everything and reset to factory settings' }).tap()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).tap()
+  expect(await page.evaluate(() => sessionStorage.getItem('test-reset-confirmed'))).toBeNull()
+  await page.getByRole('button', { name: 'Permanently delete all designs' }).tap()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Permanently delete', exact: true }).tap()
+  await page.getByRole('link', { name: 'Back to Home' }).tap()
+  await expect(designs.getByRole('link')).toHaveCount(0)
+  await expect(templates.getByRole('link')).toHaveCount(1)
+  await page.getByRole('link', { name: 'Settings', exact: true }).tap()
+  await page.getByRole('button', { name: 'Permanently delete everything and reset to factory settings' }).tap()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Reset Andoory' }).tap()
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('test-reset-confirmed'))).toBe('true')
+})
+
+test('upscales a GIF without flattening it, marks the saved copy, and crops overflow to the canvas', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  await page.goto('/create?w=192&h=192')
+  await expect(page.locator('canvas.upper-canvas')).toBeVisible()
+  await page.getByTestId('ed-add-entry-image').tap()
+  const chosen = page.waitForEvent('filechooser')
+  await page.getByTestId('upload-zone').tap()
+  await (await chosen).setFiles({ name: 'upscale-loop.gif', mimeType: 'image/gif', buffer: gif })
+  await page.getByRole('button', { name: 'upscale-loop.gif', exact: true }).tap()
+  await page.getByTestId('ed-upscale').tap()
+  await page.getByRole('dialog').getByRole('button', { name: 'Upscale', exact: true }).tap()
+  await expect.poll(() => page.evaluate(async () => {
+    const editor = window.__doory_collab?.engine
+    const src = editor?.getDocument().pages[0].objects[0]?.src
+    if (!editor || !src) return null
+    const blob = await (await fetch(await editor.assets.resolve(src))).blob()
+    if (blob.type !== 'image/gif') return null
+    const data = await blob.arrayBuffer()
+    const header = new DataView(data)
+    const decoder = new ImageDecoder({ type: blob.type, data })
+    await decoder.tracks.ready
+    const count = decoder.tracks.selectedTrack?.frameCount ?? 0
+    decoder.close()
+    return [header.getUint16(6, true), header.getUint16(8, true), count]
+  }), { timeout: 15000 }).toEqual([24, 24, 2])
+  await page.evaluate(() => {
+    const engine = window.__doory_collab!.engine
+    const view = engine.activeView()!
+    const image = view.canvas.getObjects()[0]
+    image.left = 0
+    image.setCoords()
+    engine.commitActive({ label: 'Move past edge' })
+  })
+  const crop = page.getByTestId('ed-crop')
+  await expect(crop).toHaveAttribute('data-attention', 'true')
+  await crop.tap()
+  await page.getByRole('dialog', { name: 'Crop to canvas?' }).getByRole('button', { name: 'Crop to canvas' }).tap()
+  await expect(crop).not.toHaveAttribute('data-attention', 'true')
+  await expect.poll(() => page.evaluate(() => window.__doory_collab?.engine.activeView()?.canvas.getObjects()[0].width)).toBeCloseTo(12, 4)
+  await page.getByTestId('ed-add-entry-image').tap()
+  await expect(page.getByLabel('Upscaled 2 times')).toBeVisible()
+  const original = page.getByRole('button', { name: 'upscale-loop.gif', exact: true })
+  const session = await context.newCDPSession(page)
+  const box = (await original.boundingBox())!
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] })
+  const actions = page.getByRole('menu', { name: 'Actions for upscale-loop.gif' })
+  await expect(actions).toBeVisible()
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await actions.getByRole('menuitem', { name: 'Delete', exact: true }).tap()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete upload' }).tap()
+  await expect(original).toHaveCount(0)
+  await expect(page.getByLabel('Upscaled 2 times')).toBeVisible()
 })

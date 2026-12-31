@@ -24,6 +24,30 @@ function freshRepository() {
 }
 
 describe('LocalRepository designs', () => {
+  it('deletes library collections independently and keeps uploads until explicitly cleared', async () => {
+    const repo = freshRepository()
+    const asset = await repo.putAsset({ id: ASSET_A, blob: blob(['media'], 'image/gif'), name: 'media.gif', width: 2, height: 2 })
+    await repo.createDesign({ title: 'Design', document: docWithImages(asset.id) })
+    const template = await repo.createDesign({ title: 'Template', kind: 'template', document: docWithImages(asset.id) })
+    await repo.deleteCollection('designs')
+    expect(await repo.listDesigns()).toHaveLength(0)
+    expect(await repo.listDesigns('template')).toMatchObject([{ id: template.id }])
+    expect(await repo.getAsset(asset.id)).not.toBeNull()
+    await repo.deleteCollection('uploads')
+    expect(await repo.getAsset(asset.id)).toBeNull()
+    expect(await repo.listDesigns('template')).toHaveLength(1)
+    await repo.deleteCollection('templates')
+    expect(await repo.listDesigns('template')).toHaveLength(0)
+  })
+
+  it('refuses to resurrect a deleted project when an editor autosaves', async () => {
+    const repo = freshRepository()
+    const design = await repo.createDesign({ title: 'Old project', document: createBlankDocument(100, 100) })
+    await repo.deleteDesign(design.id)
+    await expect(repo.saveDesign(design, true)).rejects.toThrow('This project has been deleted.')
+    expect(await repo.getDesign(design.id)).toBeNull()
+  })
+
   it('creates, lists (newest first), reads and deletes designs', async () => {
     const repo = freshRepository()
     const first = await repo.createDesign({ title: 'First', document: createBlankDocument(100, 100) })

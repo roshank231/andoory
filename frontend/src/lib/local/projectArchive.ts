@@ -29,6 +29,7 @@ interface ProjectManifest {
   version: typeof FORMAT_VERSION
   exportedAt: string
   title: string
+  kind?: 'template'
   document: DoryDocument
   thumbnail?: { path: typeof THUMBNAIL; mime: string }
   assets: ArchivedAsset[]
@@ -129,6 +130,7 @@ function parseManifest(value: unknown): ProjectManifest {
     version: FORMAT_VERSION,
     exportedAt: typeof value.exportedAt === 'string' ? value.exportedAt : '',
     title: value.title,
+    kind: value.kind === 'template' ? 'template' : undefined,
     document: value.document as unknown as DoryDocument,
     ...(thumbnail ? { thumbnail } : {}),
     assets,
@@ -148,6 +150,7 @@ export async function exportLocalProject(localId: string, repository: LocalRepos
     version: FORMAT_VERSION,
     exportedAt: new Date().toISOString(),
     title: design.title,
+    kind: design.kind,
     document: design.document,
     ...(design.thumbnail ? { thumbnail: { path: THUMBNAIL, mime: design.thumbnail.type || 'application/octet-stream' } } : {}),
     assets: assets.map((asset, index) => {
@@ -223,6 +226,7 @@ export async function importLocalProject(file: Blob, repository: LocalRepository
     if (manifest.thumbnail && !thumbnail) throw new ProjectArchiveError('The project backup is missing its thumbnail.')
     return await repository.createDesign({
       title: manifest.title,
+      kind: manifest.kind,
       document: rewriteLocalAssetSrcs(document, replacements),
       ...(thumbnail ? { thumbnail: blobFrom(thumbnail, manifest.thumbnail!.mime) } : {}),
     })

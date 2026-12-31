@@ -21,6 +21,17 @@ export function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
   })
 }
 
+/** Use the preferred Android folder when one has been selected. */
+export async function pickImageFiles(multiple: boolean): Promise<File[]> {
+  const { ANDROID_BUILD } = await import('@/lib/android')
+  if (ANDROID_BUILD) {
+    const { pickFromAndroidUploadFolder } = await import('@/lib/androidSave')
+    const picked = await pickFromAndroidUploadFolder(multiple)
+    if (picked !== null) return picked
+  }
+  return pickFiles('image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml', multiple)
+}
+
 /** Image files out of a drop/paste `DataTransfer`. */
 export function imageFilesFrom(data: DataTransfer | null): File[] {
   if (!data) return []

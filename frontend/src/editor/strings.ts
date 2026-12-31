@@ -765,6 +765,7 @@ const english = {
     bgRemovalDone: 'Background removed',
     upscale: 'The image could not be upscaled.',
     upscaleUnsupported: 'Upscaling is not supported by this browser.',
+    upscaleLinkedGif: 'Upscaling is available for uploaded GIFs. This KLIPY GIF stays linked to its source.',
   },
   /** The Remove background dialog's choice of option and the errors of server options. */
   bgRemoval: {

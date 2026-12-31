@@ -10,6 +10,7 @@ export interface LocalStore {
   getAsset(id: string): Promise<LocalAsset | undefined>
   putAsset(asset: LocalAsset): Promise<void>
   deleteAsset(id: string): Promise<void>
+  deleteCollection(scope: 'designs' | 'templates' | 'uploads'): Promise<void>
   clear(): Promise<void>
 }
 
@@ -104,6 +105,19 @@ export function createIndexedDbStore(db: IDBDatabase): LocalStore {
     getAsset: (id) => readOne<LocalAsset>(ASSETS, id),
     putAsset: (asset) => put(ASSETS, asset),
     deleteAsset: (id) => remove(ASSETS, id),
+    async deleteCollection(scope) {
+      const tx = db.transaction(scope === 'uploads' ? ASSETS : DESIGNS, 'readwrite')
+      const done = transactionDone(tx)
+      if (scope === 'uploads') tx.objectStore(ASSETS).clear()
+      else {
+        const objects = tx.objectStore(DESIGNS)
+        const rows = await request<LocalDesign[]>(objects.getAll())
+        for (const row of rows) {
+          if ((row.kind === 'template') === (scope === 'templates')) objects.delete(row.id)
+        }
+      }
+      await done
+    },
     async clear() {
       const tx = db.transaction([DESIGNS, ASSETS], 'readwrite')
       tx.objectStore(DESIGNS).clear()
@@ -135,6 +149,10 @@ export function createMemoryStore(): LocalStore {
     },
     deleteAsset: async (id) => {
       assets.delete(id)
+    },
+    deleteCollection: async (scope) => {
+      if (scope === 'uploads') assets.clear()
+      else for (const row of designs.values()) if ((row.kind === 'template') === (scope === 'templates')) designs.delete(row.id)
     },
     clear: async () => {
       designs.clear()

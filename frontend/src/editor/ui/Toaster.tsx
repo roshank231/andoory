@@ -1,4 +1,5 @@
 import { CheckCircle2, Info, TriangleAlert, X } from 'lucide-react'
+import { ANDROID_BUILD } from '@/lib/android'
 import { useEditor, useEditorStateShallow } from '../context'
 import { t } from '../strings'
 import styles from './Toaster.module.css'
@@ -10,7 +11,8 @@ export function Toaster() {
   return (
     <div className={styles.stack} aria-live="polite">
       {toasts.map((toast) => (
-        <div key={toast.id} role={toast.tone === 'error' ? 'alert' : 'status'} className={`${styles.toast} ${styles[toast.tone]}`}>
+        <div key={toast.id} role={toast.tone === 'error' ? 'alert' : 'status'} className={`${styles.toast} ${styles[toast.tone]}`}
+          data-compact={ANDROID_BUILD && toast.tone === 'success' && !toast.action || undefined}>
           <span className={styles.icon}>{toast.tone === 'error' ? <TriangleAlert size={18} /> : toast.tone === 'success' ? <CheckCircle2 size={18} /> : <Info size={18} />}</span>
           <span className={styles.message}>{toast.message}</span>
           {toast.action ? (

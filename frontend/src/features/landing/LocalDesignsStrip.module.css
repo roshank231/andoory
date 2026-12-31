@@ -249,10 +249,6 @@
   margin-top: 12px;
 }
 
-:global([data-android]) .headerRow {
-  padding-inline-end: 50px;
-}
-
 :global([data-android]) .header {
   gap: 2px;
 }
@@ -350,4 +346,35 @@
   min-height: 44px;
   color: inherit;
   font-weight: 600;
+}
+
+.selectTools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 9px;
+  font-size: var(--text-sm);
+}
+.selectMark {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 1px solid var(--accent-lilac);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text);
+  pointer-events: none;
+}
+:global([data-android]) .card[data-selected='true'] {
+  border-color: var(--accent-lilac);
+  box-shadow: inset 0 0 0 1px var(--accent-lilac);
+}
+.card[data-selected='true'] .selectMark {
+  background: var(--accent-lilac);
+  color: #21172b;
 }

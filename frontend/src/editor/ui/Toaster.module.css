@@ -35,6 +35,23 @@
 .success .icon {
   color: var(--color-success);
 }
+.toast[data-compact] {
+  width: max-content;
+  max-width: 100%;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(22 19 26 / 82%);
+  color: white;
+  box-shadow: none;
+  text-align: center;
+  animation-duration: 140ms;
+  pointer-events: none;
+}
+.toast[data-compact] .icon,
+.toast[data-compact] .close {
+  display: none;
+}
 .error .icon {
   color: var(--color-danger);
 }

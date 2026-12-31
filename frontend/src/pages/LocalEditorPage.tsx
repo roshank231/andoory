@@ -8,6 +8,7 @@ import { EditorHomeLink } from '@/features/editor/EditorHomeLink'
 import { EditorProblemPage, EditorSkeleton } from '@/features/editor/EditorStates'
 import { GuestBanner } from '@/features/editor/GuestBanner'
 import { LazyEditor } from '@/features/editor/LazyEditor'
+import { preparedDesign, releasePreparedDesign } from '@/features/editor/openLocalEditor'
 import { MigrationOverlay } from '@/features/editor/MigrationOverlay'
 import { ANDROID_BUILD } from '@/lib/android'
 import { MAX_UPLOAD_BYTES } from '@/editor/engine/assets'
@@ -30,14 +31,20 @@ export default function LocalEditorPage({ template = false }: { template?: boole
   const { openAuthModal } = useAuthModal()
   const { toast } = useToast()
   const storageMode = useStorageMode()
-  const [load, setLoad] = useState<Load>({ kind: 'loading' })
+  const [prepared] = useState(() => ANDROID_BUILD ? preparedDesign(localId) : undefined)
+  const [load, setLoad] = useState<Load>(() => prepared && ((prepared.kind === 'template') === template)
+    ? { kind: 'ready', design: prepared } : { kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
-  const [title, setTitle] = useState('')
+  const [title, setTitle] = useState(prepared?.title ?? '')
   const [saveState, setSaveState] = useState<SaveState | null>(null)
   const [migration, setMigration] = useState<{ active: boolean; progress: MigrationProgress | null }>({ active: false, progress: null })
   const editorRef = useRef<EditorHandle>(null)
 
   useEffect(() => {
+    if (prepared?.id === localId && (prepared.kind === 'template') === template && attempt === 0) {
+      releasePreparedDesign(localId)
+      return
+    }
     let active = true
     getLocalDesign(localId)
       .then((design) => {
@@ -51,7 +58,7 @@ export default function LocalEditorPage({ template = false }: { template?: boole
     return () => {
       active = false
     }
-  }, [localId, attempt, template])
+  }, [localId, attempt, template, prepared])
 
   usePageMeta({ title: title || 'Design', noindex: true })
 

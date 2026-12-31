@@ -19,6 +19,8 @@ export function RootLayout() {
     const back = (): void => {
       const editor = document.querySelector('[data-editor-root]')
       if (editor && !editor.dispatchEvent(new Event(EDITOR_BACK, { cancelable: true }))) return
+      const exitSelection = document.querySelector<HTMLButtonElement>('[data-library-selection] [data-exit-library-selection]')
+      if (exitSelection) { exitSelection.click(); return }
       // LocalEditorPage blocks leaving with dirty changes until its IndexedDB save completes.
       if (location.pathname !== '/') void navigate('/', { replace: true })
       else minimizeAndroid()

@@ -11,13 +11,14 @@ interface ToolButtonProps {
   disabled?: boolean
   danger?: boolean
   featured?: boolean
+  attention?: boolean
   onClick: () => void
   children: ReactNode
   testId?: string
 }
 
 /** Icon button of the contextual strip . */
-export function ToolButton({ label, shortcut, pressed, disabled, danger, featured, onClick, children, testId }: ToolButtonProps) {
+export function ToolButton({ label, shortcut, pressed, disabled, danger, featured, attention, onClick, children, testId }: ToolButtonProps) {
   return (
     <Tooltip label={label} shortcut={shortcut} disabled={disabled}>
       <button
@@ -27,6 +28,7 @@ export function ToolButton({ label, shortcut, pressed, disabled, danger, feature
         aria-pressed={pressed}
         disabled={disabled}
         data-testid={testId}
+        data-attention={attention || undefined}
         onClick={onClick}
       >
         {children}

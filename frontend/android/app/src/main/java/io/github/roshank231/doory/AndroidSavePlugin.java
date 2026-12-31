@@ -6,15 +6,20 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.DocumentsContract;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import androidx.annotation.RequiresApi;
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -22,11 +27,180 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.UUID;
 
 @CapacitorPlugin(name = "AndroidSave")
 public class AndroidSavePlugin extends Plugin {
+    private SharedPreferences folders() {
+        return getContext().getSharedPreferences("andoory.folders", Context.MODE_PRIVATE);
+    }
+
+    private boolean isFolderPurpose(String purpose) {
+        return "export".equals(purpose) || "upload".equals(purpose) || "backup".equals(purpose);
+    }
+
+    private Uri folder(String purpose) {
+        String uri = folders().getString(purpose, null);
+        return uri == null ? null : Uri.parse(uri);
+    }
+
+    private Uri directory(Uri tree) {
+        return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+    }
+
+    private String displayName(Uri document) {
+        try (Cursor cursor = getContext().getContentResolver().query(document, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) return cursor.getString(0);
+        } catch (RuntimeException ignored) { }
+        return null;
+    }
+
+    @PluginMethod
+    public void folderSettings(PluginCall call) {
+        call.resolve(new JSObject().put("export", folders().getString("exportName", ""))
+            .put("upload", folders().getString("uploadName", "")));
+    }
+
+    @PluginMethod
+    public void chooseFolder(PluginCall call) {
+        String purpose = call.getString("purpose");
+        if (!isFolderPurpose(purpose)) { call.reject("Invalid folder setting."); return; }
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        Uri current = folder(purpose);
+        if (current != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, directory(current));
+        }
+        startActivityForResult(call, intent, "onFolder");
+    }
+
+    @ActivityCallback
+    private void onFolder(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        Uri picked = data == null ? null : data.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || picked == null) {
+            call.resolve(new JSObject().put("selected", false));
+            return;
+        }
+        String purpose = call.getString("purpose", "");
+        try {
+            int flags = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            int required = "upload".equals(purpose) ? Intent.FLAG_GRANT_READ_URI_PERMISSION : Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+            if ((flags & required) == 0) throw new SecurityException("Folder access was not granted");
+            getContext().getContentResolver().takePersistableUriPermission(picked, flags);
+            String name = displayName(directory(picked));
+            if (name == null || name.isBlank()) name = DocumentsContract.getTreeDocumentId(picked);
+            Uri previous = folder(purpose);
+            folders().edit().putString(purpose, picked.toString()).putString(purpose + "Name", name).apply();
+            if (previous != null && !previous.equals(picked)) releaseUnusedFolder(previous);
+            call.resolve(new JSObject().put("selected", true).put("name", name));
+        } catch (RuntimeException error) {
+            call.reject("Couldn’t keep access to this folder. Choose another folder.", error);
+        }
+    }
+
+    @PluginMethod
+    public void clearFolder(PluginCall call) {
+        String purpose = call.getString("purpose");
+        if (!isFolderPurpose(purpose)) { call.reject("Invalid folder setting."); return; }
+        Uri previous = folder(purpose);
+        folders().edit().remove(purpose).remove(purpose + "Name").apply();
+        if (previous != null) releaseUnusedFolder(previous);
+        call.resolve();
+    }
+
+    private void releaseUnusedFolder(Uri uri) {
+        if (uri.equals(folder("export")) || uri.equals(folder("upload")) || uri.equals(folder("backup"))) return;
+        ContentResolver resolver = getContext().getContentResolver();
+        for (android.content.UriPermission grant : resolver.getPersistedUriPermissions()) {
+            if (!grant.getUri().equals(uri)) continue;
+            int flags = (grant.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0)
+                | (grant.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+            try { resolver.releasePersistableUriPermission(uri, flags); } catch (SecurityException ignored) { }
+        }
+    }
+
+    @PluginMethod
+    public void openExternal(PluginCall call) {
+        Uri url = Uri.parse(call.getString("url", ""));
+        if (!"https".equals(url.getScheme()) || url.getHost() == null || url.getUserInfo() != null) {
+            call.reject("This link can’t be opened.");
+            return;
+        }
+        try {
+            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
+            call.resolve();
+        } catch (ActivityNotFoundException | SecurityException error) {
+            call.reject("Couldn’t open the link in your browser.", error);
+        }
+    }
+
+    @PluginMethod
+    public void resetApp(PluginCall call) {
+        android.app.ActivityManager manager = getContext().getSystemService(android.app.ActivityManager.class);
+        if (!manager.clearApplicationUserData()) call.reject("Android couldn’t reset Andoory.");
+    }
+
+    @PluginMethod
+    public void pickUploads(PluginCall call) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("image/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, call.getBoolean("multiple", true));
+        Uri start = folder("upload");
+        if (start != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, directory(start));
+        }
+        startActivityForResult(call, intent, "onUploads");
+    }
+
+    @ActivityCallback
+    private void onUploads(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (data == null || result.getResultCode() != Activity.RESULT_OK) {
+            call.resolve(new JSObject().put("files", new JSArray()));
+            return;
+        }
+        ArrayList<Uri> picked = new ArrayList<>();
+        ClipData clips = data.getClipData();
+        if (clips != null) {
+            for (int i = 0; i < clips.getItemCount(); i++) picked.add(clips.getItemAt(i).getUri());
+        } else if (data.getData() != null) picked.add(data.getData());
+        bridge.execute(() -> {
+            JSArray files = new JSArray();
+            ArrayList<File> cache = new ArrayList<>();
+            ContentResolver resolver = getContext().getContentResolver();
+            try {
+                for (Uri uri : picked) {
+                    if (uri == null || !"content".equals(uri.getScheme())) throw new IOException("Invalid image location");
+                    File output = new File(getContext().getCacheDir(), "andoory-upload-" + UUID.randomUUID() + ".tmp");
+                    cache.add(output);
+                    try (InputStream source = resolver.openInputStream(uri); FileOutputStream sink = new FileOutputStream(output)) {
+                        if (source == null) throw new IOException("Image unavailable");
+                        byte[] buffer = new byte[64 * 1024];
+                        int length;
+                        long count = 0;
+                        while ((length = source.read(buffer)) != -1) {
+                            count += length;
+                            if (count > 25L * 1024 * 1024) throw new IOException("Choose images smaller than 25 MiB.");
+                            sink.write(buffer, 0, length);
+                        }
+                    }
+                    files.put(new JSObject().put("path", output.getAbsolutePath()).put("cacheName", output.getName())
+                        .put("name", displayName(uri)).put("mime", resolver.getType(uri)));
+                }
+                call.resolve(new JSObject().put("files", files));
+            } catch (IOException | RuntimeException error) {
+                for (File file : cache) file.delete();
+                call.reject(error.getMessage() == null ? "Couldn’t read the chosen images." : error.getMessage(), error);
+            }
+        });
+    }
     @PluginMethod
     public void share(PluginCall call) {
         File source = cacheFile(call);
@@ -93,6 +267,13 @@ public class AndroidSavePlugin extends Plugin {
             return;
         }
         String mime = call.getString("mime", "application/octet-stream");
+        boolean backup = call.getBoolean("backup", false);
+        Uri tree = folder(backup ? "backup" : "export");
+        if (tree != null) {
+            bridge.execute(() -> saveToTree(call, source, tree, filename, mime));
+            return;
+        }
+        if (backup) { call.reject("Choose a backup folder first."); return; }
         if (call.getBoolean("quick", false) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             bridge.execute(() -> saveToDownloads(call, source, filename, mime));
             return;
@@ -102,6 +283,22 @@ public class AndroidSavePlugin extends Plugin {
         intent.setType(mime);
         intent.putExtra(Intent.EXTRA_TITLE, filename);
         startActivityForResult(call, intent, "onDestination");
+    }
+
+    private void saveToTree(PluginCall call, File source, Uri tree, String filename, String mime) {
+        ContentResolver resolver = getContext().getContentResolver();
+        Uri output = null;
+        try {
+            output = DocumentsContract.createDocument(resolver, directory(tree), mime, filename);
+            if (output == null) throw new IOException("Could not create the file.");
+            copyFile(source, output);
+            call.resolve(new JSObject().put("saved", true).put("documentUri", output.toString()));
+        } catch (IOException | RuntimeException error) {
+            if (output != null) {
+                try { DocumentsContract.deleteDocument(resolver, output); } catch (IOException | RuntimeException ignored) { }
+            }
+            call.reject("Couldn’t save to the chosen folder. Check the folder in Settings.", error);
+        }
     }
 
     @ActivityCallback

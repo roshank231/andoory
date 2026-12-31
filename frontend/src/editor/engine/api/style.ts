@@ -524,19 +524,27 @@ export class StyleApi {
     const stale = (): boolean => signal?.aborted === true || this.images()[0] !== img
     let result: Blob
     try {
-      const blob = await (await fetch(img.getSrc(), { signal })).blob()
-      result = await runUpscale(blob, { ...options, maxBytes: MAX_UPLOAD_BYTES }, onProgress, signal)
+      const original = asDory(img).docSrc ?? img.getSrc()
+      if (/^https:\/\/[a-z\d.-]+\.klipy\.com\/[^?#]+\.gif(?:[?#]|$)/i.test(original)) throw new UpscaleError(t.errors.upscaleLinkedGif)
+      const response = await fetch(await this.engine.assets.resolve(original), { signal })
+      if (!response.ok) throw new UpscaleError(t.errors.upscale)
+      const blob = await response.blob()
+      const signature = await blob.slice(0, 6).text()
+      if (/^GIF8[79]a$/.test(signature)) {
+        const { upscaleGif } = await import('../upscale/gif')
+        result = await upscaleGif(await blob.arrayBuffer(), target, MAX_UPLOAD_BYTES, onProgress, signal)
+      } else result = await runUpscale(blob, { ...options, maxBytes: MAX_UPLOAD_BYTES }, onProgress, signal)
     } catch (error) {
       // Cancel is not a failure: the engine has stopped its work and the design stays as it was.
       if (signal?.aborted) return false
       throw error
     }
     if (stale()) return false
-    const ext = result.type === 'image/webp' ? 'webp' : 'png'
-    const ref = await this.engine.assets.upload(result, `upscaled-${target.width}x${target.height}.${ext}`)
+    const ext = result.type === 'image/gif' ? 'gif' : result.type === 'image/webp' ? 'webp' : 'png'
+    const ref = await this.engine.assets.upload(result, `upscaled-${options.scale}x-${target.width}x${target.height}.${ext}`)
     if (stale()) return false
-    const crop = source.crop ? scaledCrop(source.crop, source.width, source.height, options.scale) : null
-    await this.engine.insert.replaceSelectedImage(ref, t.history.upscale, crop ?? undefined)
+    const crop = scaledCrop(source.crop ?? { x: 0, y: 0, width: source.width, height: source.height }, source.width, source.height, options.scale)
+    await this.engine.insert.replaceSelectedImage(ref, t.history.upscale, crop)
     return true
   }
 

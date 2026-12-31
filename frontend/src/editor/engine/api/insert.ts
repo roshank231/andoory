@@ -52,7 +52,7 @@ import { applyListStyle } from '../text/lists'
 import { applyImageFilters } from '../objects/filters'
 import { deserializeObjects } from '../serialization'
 import { cloneObjects } from '../docOps'
-import { pickFiles } from '../files'
+import { pickFiles, pickImageFiles } from '../files'
 import { t } from '../../strings'
 import { reidTree } from './arrange'
 import { clipPropsFromAsset, isClip } from '../../clips/model'
@@ -253,7 +253,7 @@ export class InsertApi {
   }
 
   async placeImage(
-    ref: { url: string; name: string; id?: string; preview?: string },
+    ref: { url: string; name: string; id?: string; preview?: string; pageUrl?: string },
     at = this.center(),
     pageId = this.engine.state.activePageId,
     signal?: AbortSignal,
@@ -292,13 +292,19 @@ export class InsertApi {
 
   /** Opens the system file picker and inserts the chosen images. */
   async pickAndInsertImages(): Promise<void> {
-    const files = await pickFiles('image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml', true)
-    await this.imageFiles(files)
+    try {
+      await this.imageFiles(await pickImageFiles(true))
+    } catch (error) {
+      this.engine.toast(error instanceof Error ? error.message : t.errors.upload, 'error')
+    }
   }
 
   /** Uploads without inserting (Uploads panel "Upload" button). */
   async pickAndUpload(): Promise<void> {
-    const files = await pickFiles('image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml', true)
+    const files = await pickImageFiles(true).catch((error: unknown) => {
+      this.engine.toast(error instanceof Error ? error.message : t.errors.upload, 'error')
+      return []
+    })
     const store = this.engine.store
     store.setState((s) => ({ uploading: s.uploading + files.length }))
     for (const file of files) {
@@ -493,8 +499,8 @@ export class InsertApi {
       const y = Math.min(natH - 1, Math.max(0, crop.y))
       const width = Math.min(natW - x, Math.max(1, crop.width))
       const height = Math.min(natH - y, Math.max(1, crop.height))
-      const scale = Math.min(frameW / width, frameH / height)
-      img.set({ cropX: x, cropY: y, width, height, scaleX: scale, scaleY: scale })
+      const border = img.strokeUniform && img.stroke ? img.strokeWidth : 0
+      img.set({ cropX: x, cropY: y, width, height, scaleX: (frameW - border) / width, scaleY: (frameH - border) / height })
     } else {
       coverFrame(img, frameW, frameH)
     }
@@ -506,7 +512,10 @@ export class InsertApi {
   }
 
   async pickAndReplaceImage(): Promise<void> {
-    const files = await pickFiles('image/png,image/jpeg,image/webp,image/gif,image/avif', false)
+    const files = await (ANDROID_BUILD ? pickImageFiles(false) : pickFiles('image/png,image/jpeg,image/webp,image/gif,image/avif', false)).catch((error: unknown) => {
+      this.engine.toast(error instanceof Error ? error.message : t.errors.upload, 'error')
+      return []
+    })
     const file = files[0]
     if (!file) return
     try {
