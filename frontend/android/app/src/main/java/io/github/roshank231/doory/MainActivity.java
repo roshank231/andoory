@@ -5,7 +5,9 @@ import android.view.ViewTreeObserver;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -26,6 +28,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AndroidNavigationPlugin.class);
         registerPlugin(TouchFeedbackPlugin.class);
         super.onCreate(savedInstanceState);
+        enterFullScreen();
         getBridge().getWebView().getViewTreeObserver().addOnGlobalLayoutListener(keyboardListener);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -33,6 +36,18 @@ public class MainActivity extends BridgeActivity {
                 getBridge().triggerWindowJSEvent("doory:android-back");
             }
         });
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) enterFullScreen();
+    }
+
+    private void enterFullScreen() {
+        WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        controller.hide(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
     }
 
     @Override

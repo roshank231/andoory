@@ -254,6 +254,13 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
     const options = id === 'png' ? { ...DEFAULT_EXPORT_OPTIONS, transparent: true } : DEFAULT_EXPORT_OPTIONS
     return [{ id, label: exportFormats.get(id)?.label ?? id, hint: t.topbar.formatHint[id], tile: true, onSelect: () => void quick({ formatId: id, options }) }]
   }
+  const fileExports = ANDROID_BUILD
+    ? ['file.notesMarkdown', 'file.notesText', ...(mode === 'guest' ? ['file.exportProject'] : [])].flatMap((id) => {
+        const command = commands.get(id)
+        if (!command || !isCommandEnabled(command, { editor, state: editor.state })) return []
+        return [{ id, label: command.label, icon: command.icon, onSelect: () => void command.run(editor) }]
+      })
+    : []
   const items: MenuItem[] = [
     ...(canShare ? [{ id: 'share-people', label: t.topbar.shareWithPeople, hint: t.topbar.shareWithPeopleHint, icon: <Users size={16} aria-hidden="true" />, onSelect: share }, { id: 's-share', separator: true }] : []),
     { id: 'h-download', label: t.topbar.downloadHeading, heading: true },
@@ -315,6 +322,7 @@ function ShareMenu({ onPresent }: { onPresent: () => void }) {
     ...(last && !motion && usable(last.formatId) ? [{ id: 'last', label: t.topbar.lastUsed, hint: describeChoice(last), icon: <History size={16} aria-hidden="true" />, onSelect: () => void quick(last) }] : []),
     { id: 'more', label: t.topbar.moreDownloadOptions, icon: <SlidersHorizontal size={16} aria-hidden="true" />, shortcut: commands.get('file.download')?.shortcut, onSelect: () => editor.openDialog('download', ANDROID_BUILD ? { preferMotion: true } : undefined) },
     ...(!ANDROID_BUILD ? [{ id: 'copy', label: t.topbar.copyImage, icon: <Copy size={16} aria-hidden="true" />, onSelect: copy }] : []),
+    ...fileExports,
     { id: 's-present', separator: true },
     { id: 'h-present', label: t.topbar.presentHeading, heading: true },
     { id: 'present', label: t.topbar.presentFull, icon: <Presentation size={16} aria-hidden="true" />, onSelect: onPresent },
@@ -412,9 +420,9 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
       onSelect: () => c && void c.run(editor),
     }
   }
-  const notesDownloads: MenuItem[] = [cmd('file.notesMarkdown'), cmd('file.notesText')]
+  const fileDownloads: MenuItem[] = ANDROID_BUILD ? [] : [cmd('file.download'), cmd('file.notesMarkdown'), cmd('file.notesText')]
   const fileItems: MenuItem[] = readOnly
-    ? [cmd('file.download'), ...notesDownloads]
+    ? fileDownloads
     : [
         cmd('file.rename'),
         cmd('file.resize'),
@@ -422,10 +430,11 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
         cmd('file.save'),
         { id: 'f1', separator: true },
         cmd('page.add', t.menu.newPage),
-        { id: 'f2', separator: true },
-        cmd('file.download'),
-        ...notesDownloads,
-        ...(mode === 'guest' ? [cmd('file.exportProject')] : []),
+        ...(!ANDROID_BUILD ? [
+          { id: 'f2', separator: true },
+          ...fileDownloads,
+          ...(mode === 'guest' ? [cmd('file.exportProject')] : []),
+        ] : []),
         { id: 'f3', separator: true },
         cmd('file.reset'),
       ]
@@ -483,7 +492,8 @@ export function TopBar({ start, end, onTitle, onPresent }: TopBarProps) {
           <MenuButton label={t.topbar.menu} items={combinedItems} testId="ed-more" icon={<MenuIcon size={18} aria-hidden="true" />} onOpen={() => preloadDialog('download')} />
         ) : (
           <nav className={styles.menus} aria-label={t.topbar.menus}>
-            <MenuButton label={t.topbar.file} items={fileItems} testId="ed-menu-file" icon={ANDROID_BUILD ? <Folder size={19} aria-hidden="true" /> : undefined} onOpen={() => preloadDialog('download')} />
+            {fileItems.length ? <MenuButton label={t.topbar.file} items={fileItems} testId="ed-menu-file" icon={ANDROID_BUILD ? <Folder size={19} aria-hidden="true" /> : undefined}
+              onOpen={ANDROID_BUILD ? undefined : () => preloadDialog('download')} /> : null}
             {!readOnly ? <MenuButton label={t.topbar.edit} items={editItems} testId="ed-menu-edit" icon={ANDROID_BUILD ? <PencilLine size={19} aria-hidden="true" /> : undefined} /> : null}
             <MenuButton label={t.topbar.view} items={viewItems} testId="ed-menu-view" icon={ANDROID_BUILD ? <Eye size={19} aria-hidden="true" /> : undefined} />
           </nav>

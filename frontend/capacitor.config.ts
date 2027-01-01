@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
     loggingBehavior: 'none',
   },
   plugins: {
-    SystemBars: { insetsHandling: 'native', style: 'LIGHT' },
+    SystemBars: { insetsHandling: 'native', style: 'LIGHT', hidden: true },
   },
 }
 
