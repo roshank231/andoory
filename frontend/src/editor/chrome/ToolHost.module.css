@@ -126,7 +126,10 @@
 }
 
 :global([data-android]) .sheet {
-  max-height: min(calc(100dvh - var(--ed-rail-bottom) - 76px), 65dvh);
+  left: var(--andoory-inset-left, 0px);
+  right: var(--andoory-inset-right, 0px);
+  bottom: calc(var(--ed-rail-bottom) + var(--andoory-inset-bottom, 0px));
+  max-height: min(calc(var(--andoory-content-height, 100dvh) - var(--ed-rail-bottom) - 76px), 65dvh);
 }
 
 :global([data-android]) .sheetHead .close {

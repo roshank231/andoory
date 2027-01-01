@@ -31,6 +31,19 @@ body {
   isolation: isolate;
 }
 
+html[data-android] {
+  --andoory-content-height: calc(100dvh - var(--andoory-inset-top, 0px) - var(--andoory-inset-bottom, 0px));
+}
+
+html[data-android] #root {
+  padding: var(--andoory-inset-top, 0px) var(--andoory-inset-right, 0px)
+    var(--andoory-inset-bottom, 0px) var(--andoory-inset-left, 0px);
+}
+
+html[data-android]:has([data-editor-root]:not([data-opening])) body {
+  background: var(--color-surface);
+}
+
 h1,
 h2,
 h3,

@@ -1,14 +1,19 @@
 package io.github.roshank231.doory;
 
 import android.os.Bundle;
+import android.view.View;
 import android.view.ViewTreeObserver;
+import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.core.graphics.Insets;
 import androidx.core.splashscreen.SplashScreen;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
+import java.util.Locale;
 
 public class MainActivity extends BridgeActivity {
     private boolean keyboardVisible;
@@ -27,7 +32,15 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GifSettingsPlugin.class);
         registerPlugin(AndroidNavigationPlugin.class);
         registerPlugin(TouchFeedbackPlugin.class);
+        bridgeBuilder.addWebViewListener(new WebViewListener() {
+            @Override
+            public void onPageCommitVisible(WebView webView, String url) {
+                applyCutoutInsets(webView, ViewCompat.getRootWindowInsets(webView));
+            }
+        });
         super.onCreate(savedInstanceState);
+        WindowCompat.enableEdgeToEdge(getWindow());
+        configureFullScreenInsets();
         enterFullScreen();
         getBridge().getWebView().getViewTreeObserver().addOnGlobalLayoutListener(keyboardListener);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -42,6 +55,37 @@ public class MainActivity extends BridgeActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) enterFullScreen();
+    }
+
+    private void configureFullScreenInsets() {
+        View decor = getWindow().getDecorView();
+        ViewCompat.setOnApplyWindowInsetsListener(decor, (view, insets) -> {
+            // Resize for the keyboard and let the web theme cover the full display.
+            int keyboardBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            view.setPadding(0, 0, 0, keyboardBottom);
+            applyCutoutInsets(getBridge().getWebView(), insets);
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ViewCompat.requestApplyInsets(decor);
+    }
+
+    private void applyCutoutInsets(WebView webView, WindowInsetsCompat insets) {
+        if (insets == null) return;
+        Insets cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
+        float density = getResources().getDisplayMetrics().density;
+        webView.evaluateJavascript(String.format(
+            Locale.ROOT,
+            """
+                (() => {
+                    const style = document.documentElement.style;
+                    style.setProperty('--andoory-inset-top', '%fpx');
+                    style.setProperty('--andoory-inset-right', '%fpx');
+                    style.setProperty('--andoory-inset-bottom', '%fpx');
+                    style.setProperty('--andoory-inset-left', '%fpx');
+                })()
+                """,
+            cutout.top / density, cutout.right / density, cutout.bottom / density, cutout.left / density
+        ), null);
     }
 
     private void enterFullScreen() {

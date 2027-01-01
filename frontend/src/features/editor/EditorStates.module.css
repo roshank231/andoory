@@ -1,7 +1,7 @@
 .skeleton {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: var(--andoory-content-height, 100dvh);
   background: var(--color-bg);
 }
 
@@ -50,7 +50,7 @@
 
 .problem {
   display: grid;
-  min-height: 100dvh;
+  min-height: var(--andoory-content-height, 100dvh);
   place-items: center;
   padding: var(--space-4);
 }
